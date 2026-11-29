@@ -1,0 +1,10 @@
+version: "2"
+sql:
+  - engine: "postgresql"
+    queries: "./repository/queries"
+    schema: "./database/migrations"
+    gen:
+      go:
+        package: "sqlc"
+        out: "./repository/sqlc"
+        sql_package: "database/sql"
