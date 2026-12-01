@@ -11,6 +11,24 @@ import (
 	"github.com/google/uuid"
 )
 
+type Transaction struct {
+	TransactionID   uuid.UUID
+	ProjectID       uuid.UUID
+	Direction       string
+	Amount          int32
+	TransactionDate time.Time
+	CategoryID      uuid.UUID
+	VendorID        uuid.UUID
+	TerminID        uuid.UUID
+	Description     sql.NullString
+	Reference       sql.NullString
+	IsRefund        bool
+	IsVoid          bool
+	CreatedBy       uuid.UUID
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
 type User struct {
 	UserID       uuid.UUID
 	Name         string

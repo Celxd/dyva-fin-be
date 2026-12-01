@@ -8,3 +8,4 @@ sql:
         package: "sqlc"
         out: "./repository/sqlc"
         sql_package: "database/sql"
+        emit_pointers_for_null_types: true

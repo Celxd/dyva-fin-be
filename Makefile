@@ -61,7 +61,7 @@ migrate-down: ## revert database to the last migration step
 .PHONY: migrate-new
 migrate-new: ## create a new database migration
 	@read -p "Enter the name of the new migration: " name; \
-	$(MIGRATE) create -ext sql -dir /migrations/ $${name// /_}
+	migrate create -ext sql -dir internal/database/migrations -seq $${name// /_}
 
 .PHONY: migrate-reset
 migrate-reset: ## reset database and re-run all migrations
@@ -69,3 +69,11 @@ migrate-reset: ## reset database and re-run all migrations
 	@$(MIGRATE) drop
 	@echo "Running all database migrations..."
 	@$(MIGRATE) up
+
+.PHONY: sqlc-generate
+sqlc-generate: ## generates sqlc code based on repository/queries
+	cd internal && sqlc generate
+
+.PHONY: sqlc-compile
+sqlc-compile: ## check sqlc code for syntax and type errors
+	cd internal && sqlc compile
