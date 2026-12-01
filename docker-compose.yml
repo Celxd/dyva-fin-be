@@ -3,6 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    container_name: dyva-fin-be
     restart: on-failure:5
     ports:
       - ${PORT}:${PORT}
@@ -23,7 +24,8 @@ services:
       - dyva-fin-net
 
   postgres:
-    image: postgres:latest
+    container_name: "dyva-postgres"
+    image: postgres:19-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_DATABASE}

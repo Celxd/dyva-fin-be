@@ -27,7 +27,7 @@ func (r *transactionRepository) GetByID(ctx context.Context, id uuid.UUID) (doma
 
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return domain.Transaction{}, nil
+			return domain.Transaction{}, domain.ErrNotFound
 		}
 		return domain.Transaction{}, fmt.Errorf("get transaction by id: %w", err)
 	}

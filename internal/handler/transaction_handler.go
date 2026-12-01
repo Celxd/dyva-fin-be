@@ -54,6 +54,7 @@ func (h *TransactionHandler) GetTransactionDetail(c *gin.Context) {
 			slog.String("transaction_id", id.String()),
 			slog.Any("error", err),
 		)
+		apierror.Internal(c, "Failed to retrieve transaction.")
 		return
 	}
 

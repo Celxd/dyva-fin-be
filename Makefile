@@ -1,9 +1,11 @@
 MODULE = $(shell go list -m)
 VERSION ?= $(shell git describe --tags --always --dirty --match=v* 2> /dev/null || echo "1.0.0")
-PACKAGES := $(shell go list ./... | grep -v /vendor/)
-DB_URL = postgresql://postgres:password@localhost:5432/dyva_fin_db?sslmode=disable
+COVERAGE_THRESHOLD ?= 70
+DB_URL = postgresql://postgres:password@postgres:5432/dyva_fin_db?sslmode=disable
 
-MIGRATE := docker run --rm -v $(shell pwd)/internal/database/migrations:/migrations --network host migrate/migrate:v4.10.0 -path=/migrations/ -database "$(DB_URL)"
+MIGRATE := migrate -path internal/database/migrations -database "${DB_URL}"
+
+PKGS := $(shell go list ./... | grep -vE '/(docs|mocks|sqlc)$$')
 
 .PHONY: default
 default: help
@@ -15,14 +17,18 @@ help: ## help information about make commands
 
 .PHONY: test
 test: ## run unit tests
-	@echo "mode: count" > coverage-all.out
-	@$(foreach pkg,$(PACKAGES), \
-		go test -p=1 -cover -covermode=count -coverprofile=coverage.out ${pkg}; \
-		tail -n +2 coverage.out >> coverage-all.out;)
+	@go test -race -coverprofile=coverage.out -covermode=atomic $(PKGS)
 
 .PHONY: test-cover
 test-cover: test ## run unit tests and show test coverage information
-	go tool cover -html=coverage-all.out
+	go tool cover -html=coverage.out
+
+.PHONY: coverage-check
+coverage-check: test ## coverage check (needs make test ran)
+	@go tool cover -func=coverage.out | awk -v t=$(COVERAGE_THRESHOLD) '\
+		/^total:/ { gsub("%", "", $$3); \
+			if ($$3 + 0 < t + 0) { printf "FAILED: coverage %.1f%% < %.1f%%\n", $$3, t; exit 1 } \
+			printf "PASSED: coverage %.1f%% >= %.1f%%\n", $$3, t }'
 
 .PHONY: docker-up
 docker-up: ## create full suite container
@@ -34,7 +40,7 @@ docker-down: ## shutdown container
 
 .PHONY: clean
 clean: ## remove temporary files
-	rm -rf server coverage.out coverage-all.out
+	rm -rf coverage.out
 
 .PHONY: version
 version: ## display the version of the API server

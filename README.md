@@ -19,14 +19,15 @@ Run `make help` to list all available commands.
 | `make fmt` | Run `go fmt` on all Go packages |
 | `make lint` | Run `golint` on all Go packages |
 | `make version` | Display the version of the API server |
-| `make clean` | Remove temporary files (`server`, `coverage.out`, `coverage-all.out`) |
+| `make clean` | Remove temporary files (`coverage.out`) |
  
 ### Testing
  
 | Command | Description |
 | :--- | :--- |
-| `make test` | Run unit tests for all packages and write coverage to `coverage-all.out` |
+| `make test` | Run unit tests with the race detector and write coverage to `coverage.out` |
 | `make test-cover` | Run the tests, then open the coverage report in your browser |
+| `make coverage-check` | Check that the coverage is above the threshold defined in `Makefile` |
  
 The database tests use `testcontainers-go`, so Docker must be running when you run `make test`.
  
