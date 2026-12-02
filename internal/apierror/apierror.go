@@ -8,15 +8,13 @@ import (
 
 // Standard Google API (AIP-193) status codes.
 const (
-	StatusInvalidArgument    = "INVALID_ARGUMENT"
-	StatusFailedPrecondition = "FAILED_PRECONDITION"
-	StatusOutOfRange         = "OUT_OF_RANGE"
-	StatusUnauthenticated    = "UNAUTHENTICATED"
-	StatusNotFound           = "NOT_FOUND"
-	StatusAlreadyExists      = "ALREADY_EXISTS"
-	StatusMethodNotAllowed   = "METHOD_NOT_ALLOWED"
-	StatusInternal           = "INTERNAL"
-	StatusUnavailable        = "UNAVAILABLE"
+	StatusInvalidArgument  = "INVALID_ARGUMENT"
+	StatusUnauthenticated  = "UNAUTHENTICATED"
+	StatusNotFound         = "NOT_FOUND"
+	StatusAlreadyExists    = "ALREADY_EXISTS"
+	StatusMethodNotAllowed = "METHOD_NOT_ALLOWED"
+	StatusInternal         = "INTERNAL"
+	StatusUnavailable      = "UNAVAILABLE"
 )
 
 // FieldViolation describes a single invalid request field.
@@ -83,30 +81,6 @@ func Unauthorized(c *gin.Context, message string) {
 // Conflict writes a 409 ALREADY_EXISTS response.
 func Conflict(c *gin.Context, message string) {
 	Write(c, http.StatusConflict, StatusAlreadyExists, message)
-}
-
-// UnprocessableEntity writes a 422 FAILED_PRECONDITION response with optional field violations.
-func UnprocessableEntity(c *gin.Context, message string, violations ...FieldViolation) {
-	var details []ErrorDetail
-	if len(violations) > 0 {
-		details = []ErrorDetail{
-			{
-				Type:            "type.googleapis.com/google.rpc.BadRequest",
-				FieldViolations: violations,
-			},
-		}
-	}
-	Write(c, http.StatusUnprocessableEntity, StatusFailedPrecondition, message, details...)
-}
-
-// UnsupportedMediaType writes a 415 INVALID_ARGUMENT response.
-func UnsupportedMediaType(c *gin.Context, message string) {
-	Write(c, http.StatusUnsupportedMediaType, StatusInvalidArgument, message)
-}
-
-// PayloadTooLarge writes a 413 OUT_OF_RANGE response.
-func PayloadTooLarge(c *gin.Context, message string) {
-	Write(c, http.StatusRequestEntityTooLarge, StatusOutOfRange, message)
 }
 
 // Internal writes a 500 INTERNAL response without leaking internal error details.

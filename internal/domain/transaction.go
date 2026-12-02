@@ -12,7 +12,7 @@ type Transaction struct {
 	TransactionID   uuid.UUID  `json:"transaction_id"`
 	ProjectID       uuid.UUID  `json:"project_id"`
 	Direction       string     `json:"direction"`
-	Amount          int64      `json:"amount"`
+	Amount          int32      `json:"amount"`
 	TransactionDate civil.Date `json:"transaction_date"`
 	CategoryID      uuid.UUID  `json:"category_id"`
 	VendorID        uuid.UUID  `json:"vendor_id"`

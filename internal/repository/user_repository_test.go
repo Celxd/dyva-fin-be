@@ -23,11 +23,11 @@ type repositoryTestConnector struct {
 }
 
 func (c repositoryTestConnector) Connect(context.Context) (driver.Conn, error) {
-	return repositoryTestConn(c), nil
+	return repositoryTestConn{query: c.query}, nil
 }
 
 func (c repositoryTestConnector) Driver() driver.Driver {
-	return repositoryTestDriver(c)
+	return repositoryTestDriver{query: c.query}
 }
 
 type repositoryTestDriver struct {
@@ -35,7 +35,7 @@ type repositoryTestDriver struct {
 }
 
 func (d repositoryTestDriver) Open(string) (driver.Conn, error) {
-	return repositoryTestConn(d), nil
+	return repositoryTestConn{query: d.query}, nil
 }
 
 type repositoryTestConn struct {
