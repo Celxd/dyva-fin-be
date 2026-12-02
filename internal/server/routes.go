@@ -75,6 +75,48 @@ func (s *Server) RegisterRoutes() http.Handler {
 		authService := service.NewAuthService(userRepo, jwtManager)
 		authHandler := handler.NewAuthHandler(authService, logger)
 		authHandler.RegisterRoutes(apiV1, authMiddleware)
+
+		masterDataRepo := repository.NewMasterDataRepository(s.db.DB())
+		masterDataService := service.NewMasterDataService(masterDataRepo)
+		masterDataHandler := handler.NewMasterDataHandler(masterDataService, logger)
+		masterDataHandler.RegisterRoutes(apiV1, authMiddleware)
+
+		usageRepo := repository.NewUsageRepository(s.db.DB())
+		usageService := service.NewUsageService(usageRepo, s.cfg.BudgetThresholds)
+
+		projectRepo := repository.NewProjectRepository(s.db.DB())
+		projectService := service.NewProjectService(projectRepo, masterDataRepo)
+		projectHandler := handler.NewProjectHandler(projectService, logger)
+		projectHandler.RegisterRoutes(apiV1, authMiddleware)
+
+		terminRepo := repository.NewTerminRepository(s.db.DB())
+		terminService := service.NewTerminService(terminRepo, projectRepo)
+		terminHandler := handler.NewTerminHandler(terminService, logger)
+		terminHandler.RegisterRoutes(apiV1, authMiddleware)
+
+		budgetRepo := repository.NewBudgetRepository(s.db.DB())
+		budgetService := service.NewBudgetService(budgetRepo, projectRepo, masterDataRepo, usageService)
+		budgetHandler := handler.NewBudgetHandler(budgetService, logger)
+		budgetHandler.RegisterRoutes(apiV1, authMiddleware)
+
+		draftStore := repository.NewInMemoryDraftStore(s.cfg.Extraction.DraftTTL)
+		openAIClient := service.NewOpenAIExtractionClient(s.cfg.Extraction.OpenAIAPIKey, s.cfg.Extraction.OpenAIModel, logger)
+		extractionService := service.NewExtractionService(projectRepo, masterDataRepo, budgetService, draftStore, openAIClient, s.cfg.Extraction, logger)
+		extractionHandler := handler.NewExtractionHandler(extractionService, s.cfg.Extraction.MaxFileMB, logger)
+		extractionHandler.RegisterRoutes(apiV1, authMiddleware)
+
+		dashboardService := service.NewDashboardService(usageService, projectRepo)
+		dashboardHandler := handler.NewDashboardHandler(dashboardService, logger)
+		dashboardHandler.RegisterRoutes(apiV1, authMiddleware)
+
+		warningService := service.NewWarningService(usageService)
+		warningHandler := handler.NewWarningHandler(warningService, logger)
+		warningHandler.RegisterRoutes(apiV1, authMiddleware)
+
+		reportRepo := repository.NewReportRepository(s.db.DB())
+		reportService := service.NewReportService(projectRepo, usageService, reportRepo)
+		reportHandler := handler.NewReportHandler(reportService, logger)
+		reportHandler.RegisterRoutes(apiV1, authMiddleware)
 	}
 
 	return r

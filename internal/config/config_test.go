@@ -73,3 +73,51 @@ func TestLoad_MissingJWTSecret(t *testing.T) {
 		t.Fatal("expected error for missing JWT_SECRET")
 	}
 }
+
+func TestLoad_BudgetThresholdsValidation(t *testing.T) {
+	setValidRequiredEnv := func(t *testing.T) {
+		t.Helper()
+		t.Setenv("DB_HOST", "localhost")
+		t.Setenv("DB_DATABASE", "dyva_fin")
+		t.Setenv("DB_USERNAME", "postgres")
+		t.Setenv("DB_PASSWORD", "secret")
+		t.Setenv("JWT_SECRET", "test-secret")
+	}
+
+	t.Run("defaults", func(t *testing.T) {
+		setValidRequiredEnv(t)
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if cfg.BudgetThresholds.Waspada != 70 || cfg.BudgetThresholds.Kritis != 90 || cfg.BudgetThresholds.Melebihi != 100 {
+			t.Fatalf("unexpected default thresholds: %+v", cfg.BudgetThresholds)
+		}
+	})
+
+	t.Run("non-numeric threshold fails", func(t *testing.T) {
+		setValidRequiredEnv(t)
+		t.Setenv("BUDGET_THRESHOLD_WASPADA", "abc")
+		if _, err := Load(); err == nil {
+			t.Fatal("expected error for non-numeric BUDGET_THRESHOLD_WASPADA")
+		}
+	})
+
+	t.Run("waspada >= kritis fails", func(t *testing.T) {
+		setValidRequiredEnv(t)
+		t.Setenv("BUDGET_THRESHOLD_WASPADA", "90")
+		t.Setenv("BUDGET_THRESHOLD_KRITIS", "90")
+		if _, err := Load(); err == nil {
+			t.Fatal("expected error when waspada >= kritis")
+		}
+	})
+
+	t.Run("kritis > melebihi fails", func(t *testing.T) {
+		setValidRequiredEnv(t)
+		t.Setenv("BUDGET_THRESHOLD_KRITIS", "110")
+		t.Setenv("BUDGET_THRESHOLD_MELEBIHI", "100")
+		if _, err := Load(); err == nil {
+			t.Fatal("expected error when kritis > melebihi")
+		}
+	})
+}

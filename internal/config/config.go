@@ -18,6 +18,25 @@ type Config struct {
 	CORSAllowedOrigins []string
 	DB                 DBConfig
 	JWT                JWTConfig
+	BudgetThresholds   BudgetThresholdConfig
+	Extraction         ExtractionConfig
+}
+
+// BudgetThresholdConfig holds percentage thresholds for budget status classification.
+type BudgetThresholdConfig struct {
+	Waspada  int64 `json:"waspada"`
+	Kritis   int64 `json:"kritis"`
+	Melebihi int64 `json:"melebihi"`
+}
+
+// ExtractionConfig holds OpenAI and document extraction settings.
+type ExtractionConfig struct {
+	OpenAIAPIKey  string
+	OpenAIModel   string
+	MaxFileMB     int
+	MaxConcurrent int
+	MaxInputChars int
+	DraftTTL      time.Duration
 }
 
 // JWTConfig holds JWT signing and validation settings.
@@ -90,6 +109,36 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("JWT_ACCESS_TOKEN_TTL must be positive, got %s", accessTokenTTL)
 	}
 
+	waspada, err := getEnvInt("BUDGET_THRESHOLD_WASPADA", 70)
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid BUDGET_THRESHOLD_WASPADA: %w", err)
+	}
+	kritis, err := getEnvInt("BUDGET_THRESHOLD_KRITIS", 90)
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid BUDGET_THRESHOLD_KRITIS: %w", err)
+	}
+	melebihi, err := getEnvInt("BUDGET_THRESHOLD_MELEBIHI", 100)
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid BUDGET_THRESHOLD_MELEBIHI: %w", err)
+	}
+
+	maxFileMB, err := getEnvInt("EXTRACTION_MAX_FILE_MB", 10)
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid EXTRACTION_MAX_FILE_MB: %w", err)
+	}
+	maxConcurrent, err := getEnvInt("EXTRACTION_MAX_CONCURRENT", 2)
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid EXTRACTION_MAX_CONCURRENT: %w", err)
+	}
+	maxInputChars, err := getEnvInt("EXTRACTION_MAX_INPUT_CHARS", 120000)
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid EXTRACTION_MAX_INPUT_CHARS: %w", err)
+	}
+	draftTTL, err := getEnvDuration("EXTRACTION_DRAFT_TTL", 24*time.Hour)
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid EXTRACTION_DRAFT_TTL: %w", err)
+	}
+
 	cfg := Config{
 		AppEnv:             getEnv("APP_ENV", "development"),
 		Port:               port,
@@ -110,6 +159,19 @@ func Load() (Config, error) {
 			Secret:         os.Getenv("JWT_SECRET"),
 			Issuer:         getEnv("JWT_ISSUER", "dyva-fin-be"),
 			AccessTokenTTL: accessTokenTTL,
+		},
+		BudgetThresholds: BudgetThresholdConfig{
+			Waspada:  int64(waspada),
+			Kritis:   int64(kritis),
+			Melebihi: int64(melebihi),
+		},
+		Extraction: ExtractionConfig{
+			OpenAIAPIKey:  os.Getenv("OPENAI_API_KEY"),
+			OpenAIModel:   getEnv("OPENAI_MODEL", "gpt-4o-mini"),
+			MaxFileMB:     maxFileMB,
+			MaxConcurrent: maxConcurrent,
+			MaxInputChars: maxInputChars,
+			DraftTTL:      draftTTL,
 		},
 	}
 
@@ -139,6 +201,35 @@ func (c Config) validate() error {
 	}
 	if len(missing) > 0 {
 		return errors.New("missing required environment variables: " + strings.Join(missing, ", "))
+	}
+	if err := c.BudgetThresholds.Validate(); err != nil {
+		return err
+	}
+	if c.Extraction.MaxFileMB <= 0 {
+		return fmt.Errorf("EXTRACTION_MAX_FILE_MB must be positive, got %d", c.Extraction.MaxFileMB)
+	}
+	if c.Extraction.MaxConcurrent <= 0 {
+		return fmt.Errorf("EXTRACTION_MAX_CONCURRENT must be positive, got %d", c.Extraction.MaxConcurrent)
+	}
+	if c.Extraction.MaxInputChars <= 0 {
+		return fmt.Errorf("EXTRACTION_MAX_INPUT_CHARS must be positive, got %d", c.Extraction.MaxInputChars)
+	}
+	if c.Extraction.DraftTTL <= 0 {
+		return fmt.Errorf("EXTRACTION_DRAFT_TTL must be positive, got %s", c.Extraction.DraftTTL)
+	}
+	return nil
+}
+
+// Validate checks that budget thresholds satisfy 0 < waspada < kritis <= melebihi.
+func (t BudgetThresholdConfig) Validate() error {
+	if t.Waspada <= 0 {
+		return fmt.Errorf("BUDGET_THRESHOLD_WASPADA must be > 0, got %d", t.Waspada)
+	}
+	if t.Waspada >= t.Kritis {
+		return fmt.Errorf("BUDGET_THRESHOLD_WASPADA (%d) must be < BUDGET_THRESHOLD_KRITIS (%d)", t.Waspada, t.Kritis)
+	}
+	if t.Kritis > t.Melebihi {
+		return fmt.Errorf("BUDGET_THRESHOLD_KRITIS (%d) must be <= BUDGET_THRESHOLD_MELEBIHI (%d)", t.Kritis, t.Melebihi)
 	}
 	return nil
 }

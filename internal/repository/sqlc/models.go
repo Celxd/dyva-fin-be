@@ -11,11 +11,56 @@ import (
 	"github.com/google/uuid"
 )
 
+type Category struct {
+	CategoryID uuid.UUID
+	Name       string
+	IsActive   bool
+}
+
+type Client struct {
+	ClientID  uuid.UUID
+	Name      string
+	Contact   sql.NullString
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type Project struct {
+	ProjectID      uuid.UUID
+	ClientID       uuid.UUID
+	Code           sql.NullString
+	Name           string
+	Status         sql.NullString
+	ContractAmount int64
+	ApprovedAt     sql.NullTime
+	StartDate      sql.NullTime
+	EndDate        sql.NullTime
+	CreatedAt      sql.NullTime
+	UpdatedAt      sql.NullTime
+}
+
+type ProjectBudgetsPerCat struct {
+	ID           uuid.UUID
+	ProjectID    uuid.UUID
+	CategoryID   uuid.UUID
+	BudgetAmount int64
+}
+
+type Termin struct {
+	TerminID    uuid.UUID
+	ProjectID   uuid.UUID
+	SequenceNo  sql.NullInt32
+	Label       sql.NullString
+	Amount      int64
+	DueDate     time.Time
+	IsCancelled sql.NullBool
+}
+
 type Transaction struct {
 	TransactionID   uuid.UUID
 	ProjectID       uuid.UUID
 	Direction       string
-	Amount          int32
+	Amount          int64
 	TransactionDate time.Time
 	CategoryID      uuid.UUID
 	VendorID        uuid.UUID
@@ -37,4 +82,14 @@ type User struct {
 	Role         sql.NullString
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+}
+
+type Vendor struct {
+	VendorID    uuid.UUID
+	Name        string
+	Contact     sql.NullString
+	BankAccount sql.NullString
+	Notes       sql.NullString
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
