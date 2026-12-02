@@ -93,7 +93,7 @@ func Load() (Config, error) {
 	cfg := Config{
 		AppEnv:             getEnv("APP_ENV", "development"),
 		Port:               port,
-		CORSAllowedOrigins: parseCSV(getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:5173")),
+		CORSAllowedOrigins: parseCSV(getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:3000")),
 		DB: DBConfig{
 			Host:            os.Getenv("DB_HOST"),
 			Port:            getEnv("DB_PORT", "5432"),

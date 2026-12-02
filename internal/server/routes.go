@@ -40,7 +40,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 
 	allowOrigins := s.cfg.CORSAllowedOrigins
 	if len(allowOrigins) == 0 {
-		allowOrigins = []string{"http://localhost:5173"}
+		allowOrigins = []string{"http://localhost:3000"}
 	}
 	r.Use(cors.New(cors.Config{
 		AllowOrigins:     allowOrigins,
@@ -75,6 +75,11 @@ func (s *Server) RegisterRoutes() http.Handler {
 		authService := service.NewAuthService(userRepo, jwtManager)
 		authHandler := handler.NewAuthHandler(authService, logger)
 		authHandler.RegisterRoutes(apiV1, authMiddleware)
+
+		projectRepo := repository.NewProjectRepository(s.db.DB())
+		projectService := service.NewProjectService(projectRepo)
+		projectHandler := handler.NewProjectHandler(projectService, logger)
+		projectHandler.RegisterRoutes(apiV1, authMiddleware)
 	}
 
 	return r
