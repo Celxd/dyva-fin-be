@@ -145,9 +145,9 @@ type Termin struct {
 
 type Transaction struct {
 	TransactionID   uuid.UUID
-	ProjectID       uuid.UUID
+	ProjectID       int32
 	Direction       NullDirection
-	Amount          int32
+	Amount          int64
 	Stage           NullStage
 	TransactionDate time.Time
 	CategoryID      sql.NullInt32

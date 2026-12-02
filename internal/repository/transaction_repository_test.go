@@ -15,7 +15,8 @@ import (
 )
 
 func TestTransactionRepositoryGetByID(t *testing.T) {
-	transactionID, projectID := uuid.New(), uuid.New()
+	transactionID := uuid.New()
+	projectID := int32(17)
 	vendorID, createdBy := uuid.New(), uuid.New()
 	categoryID, terminID := int32(7), int32(11)
 	transactionDate := time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)
@@ -44,7 +45,7 @@ func TestTransactionRepositoryGetByID(t *testing.T) {
 		transaction.VendorID == nil || *transaction.VendorID != vendorID ||
 		transaction.TerminID == nil || *transaction.TerminID != terminID ||
 		transaction.CreatedBy != createdBy ||
-		transaction.Description == nil || *transaction.Description != "Description" ||
+		transaction.Description != "Description" ||
 		transaction.Reference == nil || *transaction.Reference != "ref-1" ||
 		!transaction.IsRefund || transaction.IsVoid ||
 		!transaction.CreatedAt.Equal(createdAt) || !transaction.UpdatedAt.Equal(updatedAt) {
@@ -76,7 +77,7 @@ func TestTransactionRepositoryGetByIDErrors(t *testing.T) {
 }
 
 func TestTransactionRepositoryGetByProject(t *testing.T) {
-	projectID := uuid.New()
+	projectID := int32(17)
 	firstID, secondID := uuid.New(), uuid.New()
 	vendorID, createdBy := uuid.New(), uuid.New()
 	categoryID, terminID := int32(7), int32(11)
@@ -86,7 +87,7 @@ func TestTransactionRepositoryGetByProject(t *testing.T) {
 
 	t.Run("maps rows and nullable fields", func(t *testing.T) {
 		db := newRepositoryTestDB(t, func(_ string, args []driver.NamedValue) (driver.Rows, error) {
-			if len(args) != 1 || args[0].Value != projectID.String() {
+			if len(args) != 1 || args[0].Value != int64(projectID) {
 				t.Fatalf("unexpected query arguments: %+v", args)
 			}
 			return repositoryTestResult(
@@ -103,12 +104,12 @@ func TestTransactionRepositoryGetByProject(t *testing.T) {
 		if len(transactions) != 2 || transactions[0].TransactionID != firstID || transactions[1].TransactionID != secondID {
 			t.Fatalf("unexpected transactions: %+v", transactions)
 		}
-		if transactions[0].Description == nil || *transactions[0].Description != "first" ||
+		if transactions[0].Description != "first" ||
 			transactions[0].CategoryID != nil || transactions[0].VendorID != nil ||
 			transactions[0].TerminID != nil || transactions[0].Reference != nil {
-			t.Fatalf("expected nullable fields to remain nil: %+v", transactions[0])
+			t.Fatalf("unexpected first transaction fields: %+v", transactions[0])
 		}
-		if transactions[1].Description == nil || *transactions[1].Description != "note" ||
+		if transactions[1].Description != "note" ||
 			transactions[1].CategoryID == nil || *transactions[1].CategoryID != categoryID ||
 			transactions[1].VendorID == nil || *transactions[1].VendorID != vendorID ||
 			transactions[1].TerminID == nil || *transactions[1].TerminID != terminID ||
@@ -149,7 +150,8 @@ var transactionColumns = []string{
 }
 
 func transactionValues(
-	transactionID, projectID uuid.UUID,
+	transactionID uuid.UUID,
+	projectID int32,
 	categoryID *int32,
 	vendorID *uuid.UUID,
 	terminID *int32,
@@ -178,7 +180,7 @@ func transactionValues(
 	}
 
 	return []driver.Value{
-		transactionID.String(), projectID.String(), "out", int64(2500), "planned", transactionDate,
+		transactionID.String(), int64(projectID), "out", int64(2500), "planned", transactionDate,
 		nullableInt32Value(categoryID), nullableUUIDValue(vendorID), nullableInt32Value(terminID),
 		description, nullableStringValue(reference),
 		true, false, createdBy.String(), createdAt, updatedAt,

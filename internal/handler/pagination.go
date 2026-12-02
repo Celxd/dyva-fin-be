@@ -58,6 +58,15 @@ func ParsePagination(c *gin.Context) (PaginationParams, bool) {
 		limit = v
 	}
 
+	maxInt := int(^uint(0) >> 1)
+	if page-1 > maxInt/limit {
+		apierror.BadRequest(c, "Invalid pagination parameter.", apierror.FieldViolation{
+			Field:       "page",
+			Description: "Must be an integer >= 1 whose offset fits in an integer.",
+		})
+		return PaginationParams{}, false
+	}
+
 	return PaginationParams{
 		Page:   page,
 		Limit:  limit,

@@ -12,14 +12,14 @@ import (
 
 type mockTransactionRepo struct {
 	getByIDFunc      func(ctx context.Context, id uuid.UUID) (domain.Transaction, error)
-	getByProjectFunc func(ctx context.Context, projectID uuid.UUID) ([]domain.Transaction, error)
+	getByProjectFunc func(ctx context.Context, projectID int32) ([]domain.Transaction, error)
 }
 
 func (m *mockTransactionRepo) GetByID(ctx context.Context, id uuid.UUID) (domain.Transaction, error) {
 	return m.getByIDFunc(ctx, id)
 }
 
-func (m *mockTransactionRepo) GetByProject(ctx context.Context, projectID uuid.UUID) ([]domain.Transaction, error) {
+func (m *mockTransactionRepo) GetByProject(ctx context.Context, projectID int32) ([]domain.Transaction, error) {
 	return m.getByProjectFunc(ctx, projectID)
 }
 
@@ -27,8 +27,8 @@ func TestTransactionService_GetTransactionDetail(t *testing.T) {
 	transactionID := uuid.New()
 	expected := domain.Transaction{
 		TransactionID: transactionID,
-		Direction:      "out",
-		Amount:         2500,
+		Direction:     "out",
+		Amount:        2500,
 	}
 	repo := &mockTransactionRepo{
 		getByIDFunc: func(ctx context.Context, id uuid.UUID) (domain.Transaction, error) {
@@ -65,15 +65,15 @@ func TestTransactionService_GetTransactionDetail_PassesRepositoryError(t *testin
 }
 
 func TestTransactionService_GetTransactionByProject(t *testing.T) {
-	projectID := uuid.New()
+	projectID := int32(17)
 	expected := []domain.Transaction{
 		{TransactionID: uuid.New(), ProjectID: projectID, Amount: 1000},
 		{TransactionID: uuid.New(), ProjectID: projectID, Amount: 2000},
 	}
 	repo := &mockTransactionRepo{
-		getByProjectFunc: func(ctx context.Context, id uuid.UUID) ([]domain.Transaction, error) {
+		getByProjectFunc: func(ctx context.Context, id int32) ([]domain.Transaction, error) {
 			if id != projectID {
-				t.Fatalf("expected project ID %s, got %s", projectID, id)
+				t.Fatalf("expected project ID %d, got %d", projectID, id)
 			}
 			return expected, nil
 		},
@@ -97,13 +97,13 @@ func TestTransactionService_GetTransactionByProject(t *testing.T) {
 func TestTransactionService_GetTransactionByProject_PassesRepositoryError(t *testing.T) {
 	repoErr := errors.New("database unavailable")
 	repo := &mockTransactionRepo{
-		getByProjectFunc: func(ctx context.Context, projectID uuid.UUID) ([]domain.Transaction, error) {
+		getByProjectFunc: func(ctx context.Context, projectID int32) ([]domain.Transaction, error) {
 			return nil, repoErr
 		},
 	}
 
 	svc := NewTransactionService(repo)
-	_, err := svc.GetTransactionByProject(context.Background(), uuid.New())
+	_, err := svc.GetTransactionByProject(context.Background(), 17)
 	if !errors.Is(err, repoErr) {
 		t.Fatalf("expected repository error, got %v", err)
 	}

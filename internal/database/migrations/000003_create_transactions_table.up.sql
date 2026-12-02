@@ -5,9 +5,9 @@ CREATE TYPE direction AS ENUM ('in', 'out');
 CREATE TABLE
     transactions (
         transaction_id UUID PRIMARY KEY DEFAULT gen_random_uuid (),
-        project_id UUID NOT NULL,
+        project_id INT NOT NULL,
         direction direction DEFAULT 'out',
-        amount INTEGER NOT NULL,
+        amount BIGINT NOT NULL,
         stage stage DEFAULT 'planned',
         transaction_date DATE NOT NULL,
         category_id INT,

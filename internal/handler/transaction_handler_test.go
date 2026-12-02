@@ -23,7 +23,7 @@ func (m *mockTransactionService) GetTransactionDetail(ctx context.Context, id uu
 	return m.getTransactionDetailFunc(ctx, id)
 }
 
-func (m *mockTransactionService) GetTransactionByProject(ctx context.Context, projectID uuid.UUID) ([]domain.Transaction, error) {
+func (m *mockTransactionService) GetTransactionByProject(ctx context.Context, projectID int32) ([]domain.Transaction, error) {
 	return nil, nil
 }
 

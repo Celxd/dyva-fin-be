@@ -41,7 +41,7 @@ func (r *transactionRepository) GetByID(ctx context.Context, id uuid.UUID) (doma
 		CategoryID:      nullInt32ToPtr(row.CategoryID),
 		VendorID:        nullUUIDToUUID(row.VendorID),
 		TerminID:        nullInt32ToPtr(row.TerminID),
-		Description:     stringValueToPtr(row.Description),
+		Description:     row.Description,
 		Reference:       nullStringToString(row.Reference),
 		IsRefund:        row.IsRefund,
 		IsVoid:          row.IsVoid,
@@ -51,7 +51,7 @@ func (r *transactionRepository) GetByID(ctx context.Context, id uuid.UUID) (doma
 	}, nil
 }
 
-func (r *transactionRepository) GetByProject(ctx context.Context, projectID uuid.UUID) ([]domain.Transaction, error) {
+func (r *transactionRepository) GetByProject(ctx context.Context, projectID int32) ([]domain.Transaction, error) {
 	rows, err := r.queries.GetTransactionByProject(ctx, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("get transaction by project: %w", err)
@@ -68,7 +68,7 @@ func (r *transactionRepository) GetByProject(ctx context.Context, projectID uuid
 			CategoryID:      nullInt32ToPtr(row.CategoryID),
 			VendorID:        nullUUIDToUUID(row.VendorID),
 			TerminID:        nullInt32ToPtr(row.TerminID),
-			Description:     stringValueToPtr(row.Description),
+			Description:     row.Description,
 			Reference:       nullStringToString(row.Reference),
 			IsRefund:        row.IsRefund,
 			IsVoid:          row.IsVoid,
@@ -93,8 +93,4 @@ func nullInt32ToPtr(value sql.NullInt32) *int32 {
 		return nil
 	}
 	return &value.Int32
-}
-
-func stringValueToPtr(value string) *string {
-	return &value
 }

@@ -45,7 +45,7 @@ SELECT transaction_id, project_id, direction, amount, stage, transaction_date, c
 WHERE project_id = $1
 `
 
-func (q *Queries) GetTransactionByProject(ctx context.Context, projectID uuid.UUID) ([]Transaction, error) {
+func (q *Queries) GetTransactionByProject(ctx context.Context, projectID int32) ([]Transaction, error) {
 	rows, err := q.db.QueryContext(ctx, getTransactionByProject, projectID)
 	if err != nil {
 		return nil, err
