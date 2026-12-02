@@ -228,19 +228,6 @@ func (h *ProjectHandler) handleError(c *gin.Context, err error, notFoundMsg, log
 	}
 }
 
-func parseUUIDParam(c *gin.Context, paramName, entityLabel string) (uuid.UUID, bool) {
-	raw := c.Param(paramName)
-	id, err := uuid.Parse(raw)
-	if err != nil {
-		apierror.BadRequest(c, "Invalid "+entityLabel+" ID format.", apierror.FieldViolation{
-			Field:       paramName,
-			Description: "Must be a valid UUID.",
-		})
-		return uuid.Nil, false
-	}
-	return id, true
-}
-
 func parseInt32Param(c *gin.Context, paramName, entityLabel string) (int32, bool) {
 	raw := c.Param(paramName)
 	id, err := strconv.ParseInt(raw, 10, 32)

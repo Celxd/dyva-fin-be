@@ -7,9 +7,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"dyva-fin-be/internal/apierror"
+	"dyva-fin-be/internal/auth"
+	"dyva-fin-be/internal/config"
 	"dyva-fin-be/internal/domain"
+	"dyva-fin-be/internal/middleware"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -27,12 +31,26 @@ func (m *mockTransactionService) GetTransactionByProject(ctx context.Context, pr
 	return nil, nil
 }
 
-func setupTransactionTestRouter(svc domain.TransactionService) *gin.Engine {
+func setupTransactionTestRouter(t *testing.T, svc domain.TransactionService) (*gin.Engine, string) {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
+	tokenManager := auth.NewJWTManager(config.JWTConfig{
+		Secret:         "transaction-handler-test-secret",
+		Issuer:         "dyva-fin-be",
+		AccessTokenTTL: time.Hour,
+	})
+	token, _, err := tokenManager.GenerateToken(domain.User{
+		ID:    uuid.New(),
+		Email: "transaction-handler-test@example.com",
+	})
+	if err != nil {
+		t.Fatalf("failed to generate test access token: %v", err)
+	}
+
 	handler := NewTransactionHandler(svc, discardLogger())
-	handler.RegisterRoutes(router.Group("/api/v1"))
-	return router
+	handler.RegisterRoutes(router.Group("/api/v1"), middleware.JWTAuth(tokenManager))
+	return router, token
 }
 
 func TestTransactionHandler_GetTransactionDetail_Success(t *testing.T) {
@@ -50,8 +68,9 @@ func TestTransactionHandler_GetTransactionDetail_Success(t *testing.T) {
 		},
 	}
 
-	router := setupTransactionTestRouter(svc)
+	router, token := setupTransactionTestRouter(t, svc)
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/transaction/"+transactionID.String(), nil)
+	req.Header.Set("Authorization", "Bearer "+token)
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, req)
 
@@ -69,8 +88,9 @@ func TestTransactionHandler_GetTransactionDetail_Success(t *testing.T) {
 }
 
 func TestTransactionHandler_GetTransactionDetail_InvalidUUID(t *testing.T) {
-	router := setupTransactionTestRouter(&mockTransactionService{})
+	router, token := setupTransactionTestRouter(t, &mockTransactionService{})
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/transaction/not-a-uuid", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, req)
 
@@ -94,8 +114,9 @@ func TestTransactionHandler_GetTransactionDetail_NotFound(t *testing.T) {
 		},
 	}
 
-	router := setupTransactionTestRouter(svc)
+	router, token := setupTransactionTestRouter(t, svc)
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/transaction/"+uuid.New().String(), nil)
+	req.Header.Set("Authorization", "Bearer "+token)
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, req)
 
@@ -119,8 +140,9 @@ func TestTransactionHandler_GetTransactionDetail_InternalError(t *testing.T) {
 		},
 	}
 
-	router := setupTransactionTestRouter(svc)
+	router, token := setupTransactionTestRouter(t, svc)
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/transaction/"+uuid.New().String(), nil)
+	req.Header.Set("Authorization", "Bearer "+token)
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, req)
 
@@ -133,6 +155,25 @@ func TestTransactionHandler_GetTransactionDetail_InternalError(t *testing.T) {
 		t.Fatalf("failed to decode error response: %v", err)
 	}
 	if errResp.Error.Status != apierror.StatusInternal {
+		t.Fatalf("unexpected error envelope: %+v", errResp)
+	}
+}
+
+func TestTransactionHandler_GetTransactionDetail_Unauthorized(t *testing.T) {
+	router, _ := setupTransactionTestRouter(t, &mockTransactionService{})
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/transaction/"+uuid.New().String(), nil)
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusUnauthorized {
+		t.Fatalf("expected status 401, got %d: %s", rr.Code, rr.Body.String())
+	}
+
+	var errResp apierror.ErrorResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &errResp); err != nil {
+		t.Fatalf("failed to decode error response: %v", err)
+	}
+	if errResp.Error.Status != apierror.StatusUnauthenticated {
 		t.Fatalf("unexpected error envelope: %+v", errResp)
 	}
 }

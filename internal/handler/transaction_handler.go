@@ -26,8 +26,8 @@ func NewTransactionHandler(transactionService domain.TransactionService, logger 
 	}
 }
 
-func (h *TransactionHandler) RegisterRoutes(rg *gin.RouterGroup) {
-	transactions := rg.Group("/transaction")
+func (h *TransactionHandler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
+	transactions := rg.Group("/transaction", authMiddleware)
 	{
 		transactions.GET("/:id", h.GetTransactionDetail)
 	}
