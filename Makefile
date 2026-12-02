@@ -1,7 +1,7 @@
 MODULE = $(shell go list -m)
 VERSION ?= $(shell git describe --tags --always --dirty --match=v* 2> /dev/null || echo "1.0.0")
 COVERAGE_THRESHOLD ?= 70
-DB_URL = postgresql://postgres:password@postgres:5432/dyva_fin_db?sslmode=disable
+DB_URL = postgresql://postgres:password@localhost:5432/dyva_fin_db?sslmode=disable
 
 MIGRATE := migrate -path internal/database/migrations -database "${DB_URL}"
 
