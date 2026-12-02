@@ -27,7 +27,7 @@ func IsValidProjectStatus(s string) bool {
 
 // Project represents a project record.
 type Project struct {
-	ProjectID      uuid.UUID  `json:"project_id"`
+	ProjectID      int32      `json:"project_id"`
 	ClientID       *uuid.UUID `json:"client_id"`
 	ClientName     string     `json:"client_name,omitempty"`
 	Code           *string    `json:"code"`
@@ -87,17 +87,17 @@ type ProjectDependencies struct {
 // ProjectRepository defines persistence operations for projects.
 type ProjectRepository interface {
 	List(ctx context.Context, filter ProjectFilter) ([]Project, int, error)
-	GetByID(ctx context.Context, id uuid.UUID) (Project, error)
+	GetByID(ctx context.Context, id int32) (Project, error)
 	Create(ctx context.Context, input CreateProjectInput) (Project, error)
-	Update(ctx context.Context, id uuid.UUID, input CreateProjectInput) (Project, error)
-	Delete(ctx context.Context, id uuid.UUID) error
+	Update(ctx context.Context, id int32, input CreateProjectInput) (Project, error)
+	Delete(ctx context.Context, id int32) error
 }
 
 // ProjectService defines business operations for projects.
 type ProjectService interface {
 	ListProjects(ctx context.Context, filter ProjectFilter) ([]Project, int, error)
-	GetProject(ctx context.Context, id uuid.UUID) (Project, error)
+	GetProject(ctx context.Context, id int32) (Project, error)
 	CreateProject(ctx context.Context, input CreateProjectInput) (Project, error)
-	UpdateProject(ctx context.Context, id uuid.UUID, input UpdateProjectInput) (Project, error)
-	DeleteProject(ctx context.Context, id uuid.UUID) error
+	UpdateProject(ctx context.Context, id int32, input UpdateProjectInput) (Project, error)
+	DeleteProject(ctx context.Context, id int32) error
 }

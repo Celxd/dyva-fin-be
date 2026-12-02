@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"dyva-fin-be/internal/apierror"
 	"dyva-fin-be/internal/domain"
@@ -110,7 +111,7 @@ func (h *ProjectHandler) ListProjects(c *gin.Context) {
 }
 
 func (h *ProjectHandler) GetProject(c *gin.Context) {
-	id, ok := parseUUIDParam(c, "id", "project")
+	id, ok := parseInt32Param(c, "id", "project")
 	if !ok {
 		return
 	}
@@ -160,7 +161,7 @@ func (h *ProjectHandler) CreateProject(c *gin.Context) {
 }
 
 func (h *ProjectHandler) UpdateProject(c *gin.Context) {
-	id, ok := parseUUIDParam(c, "id", "project")
+	id, ok := parseInt32Param(c, "id", "project")
 	if !ok {
 		return
 	}
@@ -202,7 +203,7 @@ func (h *ProjectHandler) UpdateProject(c *gin.Context) {
 }
 
 func (h *ProjectHandler) DeleteProject(c *gin.Context) {
-	id, ok := parseUUIDParam(c, "id", "project")
+	id, ok := parseInt32Param(c, "id", "project")
 	if !ok {
 		return
 	}
@@ -238,4 +239,17 @@ func parseUUIDParam(c *gin.Context, paramName, entityLabel string) (uuid.UUID, b
 		return uuid.Nil, false
 	}
 	return id, true
+}
+
+func parseInt32Param(c *gin.Context, paramName, entityLabel string) (int32, bool) {
+	raw := c.Param(paramName)
+	id, err := strconv.ParseInt(raw, 10, 32)
+	if err != nil || id < 1 {
+		apierror.BadRequest(c, "Invalid "+entityLabel+" ID format.", apierror.FieldViolation{
+			Field:       paramName,
+			Description: "Must be a positive integer.",
+		})
+		return 0, false
+	}
+	return int32(id), true
 }

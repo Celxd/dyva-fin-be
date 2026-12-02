@@ -60,7 +60,7 @@ type CreateProjectParams struct {
 }
 
 type CreateProjectRow struct {
-	ProjectID      uuid.UUID
+	ProjectID      int32
 	ClientID       uuid.NullUUID
 	Code           sql.NullString
 	Name           string
@@ -109,7 +109,7 @@ DELETE FROM projects
 WHERE project_id = $1
 `
 
-func (q *Queries) DeleteProject(ctx context.Context, projectID uuid.UUID) (int64, error) {
+func (q *Queries) DeleteProject(ctx context.Context, projectID int32) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteProject, projectID)
 	if err != nil {
 		return 0, err
@@ -139,7 +139,7 @@ LIMIT 1
 `
 
 type GetProjectByIDRow struct {
-	ProjectID      uuid.UUID
+	ProjectID      int32
 	ClientID       uuid.NullUUID
 	ClientName     sql.NullString
 	Code           sql.NullString
@@ -154,7 +154,7 @@ type GetProjectByIDRow struct {
 	UpdatedAt      sql.NullTime
 }
 
-func (q *Queries) GetProjectByID(ctx context.Context, projectID uuid.UUID) (GetProjectByIDRow, error) {
+func (q *Queries) GetProjectByID(ctx context.Context, projectID int32) (GetProjectByIDRow, error) {
 	row := q.db.QueryRowContext(ctx, getProjectByID, projectID)
 	var i GetProjectByIDRow
 	err := row.Scan(
@@ -212,7 +212,7 @@ type ListProjectsParams struct {
 }
 
 type ListProjectsRow struct {
-	ProjectID      uuid.UUID
+	ProjectID      int32
 	ClientID       uuid.NullUUID
 	ClientName     sql.NullString
 	Code           sql.NullString
@@ -287,7 +287,7 @@ RETURNING project_id, client_id, code, name, description, status, contract_amoun
 `
 
 type UpdateProjectParams struct {
-	ProjectID      uuid.UUID
+	ProjectID      int32
 	ClientID       uuid.NullUUID
 	Code           sql.NullString
 	Name           string
@@ -300,7 +300,7 @@ type UpdateProjectParams struct {
 }
 
 type UpdateProjectRow struct {
-	ProjectID      uuid.UUID
+	ProjectID      int32
 	ClientID       uuid.NullUUID
 	Code           sql.NullString
 	Name           string

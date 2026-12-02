@@ -16,10 +16,12 @@ import (
 
 func TestTransactionRepositoryGetByID(t *testing.T) {
 	transactionID, projectID := uuid.New(), uuid.New()
-	categoryID, vendorID, terminID, createdBy := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	vendorID, createdBy := uuid.New(), uuid.New()
+	categoryID, terminID := int32(7), int32(11)
 	transactionDate := time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)
 	createdAt := transactionDate.Add(time.Hour)
 	updatedAt := createdAt.Add(time.Hour)
+	vendorIDPtr := &vendorID
 
 	db := newRepositoryTestDB(t, func(_ string, args []driver.NamedValue) (driver.Rows, error) {
 		if len(args) != 1 || args[0].Value != transactionID.String() {
@@ -27,7 +29,7 @@ func TestTransactionRepositoryGetByID(t *testing.T) {
 		}
 		return repositoryTestResult(
 			transactionColumns,
-			transactionValues(transactionID, projectID, categoryID, vendorID, terminID, createdBy, transactionDate, createdAt, updatedAt, stringPointer("Description"), stringPointer("ref-1")),
+			transactionValues(transactionID, projectID, &categoryID, vendorIDPtr, &terminID, createdBy, transactionDate, createdAt, updatedAt, "Description", stringPointer("ref-1")),
 		), nil
 	})
 
@@ -38,8 +40,10 @@ func TestTransactionRepositoryGetByID(t *testing.T) {
 	if transaction.TransactionID != transactionID || transaction.ProjectID != projectID ||
 		transaction.Direction != "out" || transaction.Amount != 2500 ||
 		transaction.TransactionDate != civil.DateOf(transactionDate) ||
-		transaction.CategoryID != categoryID || transaction.VendorID != vendorID ||
-		transaction.TerminID != terminID || transaction.CreatedBy != createdBy ||
+		transaction.CategoryID == nil || *transaction.CategoryID != categoryID ||
+		transaction.VendorID == nil || *transaction.VendorID != vendorID ||
+		transaction.TerminID == nil || *transaction.TerminID != terminID ||
+		transaction.CreatedBy != createdBy ||
 		transaction.Description == nil || *transaction.Description != "Description" ||
 		transaction.Reference == nil || *transaction.Reference != "ref-1" ||
 		!transaction.IsRefund || transaction.IsVoid ||
@@ -74,7 +78,9 @@ func TestTransactionRepositoryGetByIDErrors(t *testing.T) {
 func TestTransactionRepositoryGetByProject(t *testing.T) {
 	projectID := uuid.New()
 	firstID, secondID := uuid.New(), uuid.New()
-	categoryID, vendorID, terminID, createdBy := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	vendorID, createdBy := uuid.New(), uuid.New()
+	categoryID, terminID := int32(7), int32(11)
+	vendorIDPtr := &vendorID
 	date := time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)
 	now := date.Add(time.Hour)
 
@@ -85,8 +91,8 @@ func TestTransactionRepositoryGetByProject(t *testing.T) {
 			}
 			return repositoryTestResult(
 				transactionColumns,
-				transactionValues(firstID, projectID, categoryID, vendorID, terminID, createdBy, date, now, now, nil, nil),
-				transactionValues(secondID, projectID, categoryID, vendorID, terminID, createdBy, date, now, now, stringPointer("note"), stringPointer("ref-2")),
+				transactionValues(firstID, projectID, nil, nil, nil, createdBy, date, now, now, "first", nil),
+				transactionValues(secondID, projectID, &categoryID, vendorIDPtr, &terminID, createdBy, date, now, now, "note", stringPointer("ref-2")),
 			), nil
 		})
 
@@ -97,10 +103,15 @@ func TestTransactionRepositoryGetByProject(t *testing.T) {
 		if len(transactions) != 2 || transactions[0].TransactionID != firstID || transactions[1].TransactionID != secondID {
 			t.Fatalf("unexpected transactions: %+v", transactions)
 		}
-		if transactions[0].Description != nil || transactions[0].Reference != nil {
+		if transactions[0].Description == nil || *transactions[0].Description != "first" ||
+			transactions[0].CategoryID != nil || transactions[0].VendorID != nil ||
+			transactions[0].TerminID != nil || transactions[0].Reference != nil {
 			t.Fatalf("expected nullable fields to remain nil: %+v", transactions[0])
 		}
 		if transactions[1].Description == nil || *transactions[1].Description != "note" ||
+			transactions[1].CategoryID == nil || *transactions[1].CategoryID != categoryID ||
+			transactions[1].VendorID == nil || *transactions[1].VendorID != vendorID ||
+			transactions[1].TerminID == nil || *transactions[1].TerminID != terminID ||
 			transactions[1].Reference == nil || *transactions[1].Reference != "ref-2" {
 			t.Fatalf("expected nullable fields to be mapped: %+v", transactions[1])
 		}
@@ -132,27 +143,44 @@ func TestTransactionRepositoryGetByProject(t *testing.T) {
 }
 
 var transactionColumns = []string{
-	"transaction_id", "project_id", "direction", "amount", "transaction_date",
+	"transaction_id", "project_id", "direction", "amount", "stage", "transaction_date",
 	"category_id", "vendor_id", "termin_id", "description", "reference",
 	"is_refund", "is_void", "created_by", "created_at", "updated_at",
 }
 
 func transactionValues(
-	transactionID, projectID, categoryID, vendorID, terminID, createdBy uuid.UUID,
+	transactionID, projectID uuid.UUID,
+	categoryID *int32,
+	vendorID *uuid.UUID,
+	terminID *int32,
+	createdBy uuid.UUID,
 	transactionDate, createdAt, updatedAt time.Time,
-	description, reference *string,
+	description string,
+	reference *string,
 ) []driver.Value {
-	nullableValue := func(value *string) driver.Value {
+	nullableStringValue := func(value *string) driver.Value {
 		if value == nil {
 			return nil
 		}
 		return *value
 	}
+	nullableInt32Value := func(value *int32) driver.Value {
+		if value == nil {
+			return nil
+		}
+		return int64(*value)
+	}
+	nullableUUIDValue := func(value *uuid.UUID) driver.Value {
+		if value == nil {
+			return nil
+		}
+		return value.String()
+	}
 
 	return []driver.Value{
-		transactionID.String(), projectID.String(), "out", int64(2500), transactionDate,
-		categoryID.String(), vendorID.String(), terminID.String(),
-		nullableValue(description), nullableValue(reference),
+		transactionID.String(), projectID.String(), "out", int64(2500), "planned", transactionDate,
+		nullableInt32Value(categoryID), nullableUUIDValue(vendorID), nullableInt32Value(terminID),
+		description, nullableStringValue(reference),
 		true, false, createdBy.String(), createdAt, updatedAt,
 	}
 }

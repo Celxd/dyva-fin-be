@@ -35,13 +35,13 @@ func (r *transactionRepository) GetByID(ctx context.Context, id uuid.UUID) (doma
 	return domain.Transaction{
 		TransactionID:   row.TransactionID,
 		ProjectID:       row.ProjectID,
-		Direction:       row.Direction,
+		Direction:       string(row.Direction.Direction),
 		Amount:          row.Amount,
 		TransactionDate: civil.DateOf(row.TransactionDate),
-		CategoryID:      row.CategoryID,
-		VendorID:        row.VendorID,
-		TerminID:        row.TerminID,
-		Description:     nullStringToString(row.Description),
+		CategoryID:      nullInt32ToPtr(row.CategoryID),
+		VendorID:        nullUUIDToUUID(row.VendorID),
+		TerminID:        nullInt32ToPtr(row.TerminID),
+		Description:     stringValueToPtr(row.Description),
 		Reference:       nullStringToString(row.Reference),
 		IsRefund:        row.IsRefund,
 		IsVoid:          row.IsVoid,
@@ -62,13 +62,13 @@ func (r *transactionRepository) GetByProject(ctx context.Context, projectID uuid
 		transactions = append(transactions, domain.Transaction{
 			TransactionID:   row.TransactionID,
 			ProjectID:       row.ProjectID,
-			Direction:       row.Direction,
+			Direction:       string(row.Direction.Direction),
 			Amount:          row.Amount,
 			TransactionDate: civil.DateOf(row.TransactionDate),
-			CategoryID:      row.CategoryID,
-			VendorID:        row.VendorID,
-			TerminID:        row.TerminID,
-			Description:     nullStringToString(row.Description),
+			CategoryID:      nullInt32ToPtr(row.CategoryID),
+			VendorID:        nullUUIDToUUID(row.VendorID),
+			TerminID:        nullInt32ToPtr(row.TerminID),
+			Description:     stringValueToPtr(row.Description),
 			Reference:       nullStringToString(row.Reference),
 			IsRefund:        row.IsRefund,
 			IsVoid:          row.IsVoid,
@@ -86,4 +86,15 @@ func nullStringToString(value sql.NullString) *string {
 		return nil
 	}
 	return &value.String
+}
+
+func nullInt32ToPtr(value sql.NullInt32) *int32 {
+	if !value.Valid {
+		return nil
+	}
+	return &value.Int32
+}
+
+func stringValueToPtr(value string) *string {
+	return &value
 }

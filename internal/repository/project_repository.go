@@ -72,7 +72,7 @@ func (r *projectRepository) List(ctx context.Context, filter domain.ProjectFilte
 	return out, int(total), nil
 }
 
-func (r *projectRepository) GetByID(ctx context.Context, id uuid.UUID) (domain.Project, error) {
+func (r *projectRepository) GetByID(ctx context.Context, id int32) (domain.Project, error) {
 	row, err := r.queries.GetProjectByID(ctx, id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -140,7 +140,7 @@ func (r *projectRepository) Create(ctx context.Context, input domain.CreateProje
 	return r.GetByID(ctx, row.ProjectID)
 }
 
-func (r *projectRepository) Update(ctx context.Context, id uuid.UUID, input domain.CreateProjectInput) (domain.Project, error) {
+func (r *projectRepository) Update(ctx context.Context, id int32, input domain.CreateProjectInput) (domain.Project, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return domain.Project{}, fmt.Errorf("begin tx: %w", err)
@@ -187,7 +187,7 @@ func (r *projectRepository) Update(ctx context.Context, id uuid.UUID, input doma
 	return r.GetByID(ctx, row.ProjectID)
 }
 
-func (r *projectRepository) Delete(ctx context.Context, id uuid.UUID) error {
+func (r *projectRepository) Delete(ctx context.Context, id int32) error {
 	affected, err := r.queries.DeleteProject(ctx, id)
 	if err != nil {
 		return fmt.Errorf("delete project: %w", err)

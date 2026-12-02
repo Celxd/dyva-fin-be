@@ -14,9 +14,9 @@ type Transaction struct {
 	Direction       string     `json:"direction"`
 	Amount          int32      `json:"amount"`
 	TransactionDate civil.Date `json:"transaction_date"`
-	CategoryID      uuid.UUID  `json:"category_id"`
-	VendorID        uuid.UUID  `json:"vendor_id"`
-	TerminID        uuid.UUID  `json:"termin_id"`
+	CategoryID      *int32     `json:"category_id"`
+	VendorID        *uuid.UUID `json:"vendor_id"`
+	TerminID        *int32     `json:"termin_id"`
 	Description     *string    `json:"description"`
 	Reference       *string    `json:"reference"`
 	IsRefund        bool       `json:"is_refund"`

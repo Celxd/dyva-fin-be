@@ -12,7 +12,7 @@ import (
 )
 
 const getTransactionById = `-- name: GetTransactionById :one
-SELECT transaction_id, project_id, direction, amount, transaction_date, category_id, vendor_id, termin_id, description, reference, is_refund, is_void, created_by, created_at, updated_at FROM transactions
+SELECT transaction_id, project_id, direction, amount, stage, transaction_date, category_id, vendor_id, termin_id, description, reference, is_refund, is_void, created_by, created_at, updated_at FROM transactions
 WHERE transaction_id = $1 LIMIT 1
 `
 
@@ -24,6 +24,7 @@ func (q *Queries) GetTransactionById(ctx context.Context, transactionID uuid.UUI
 		&i.ProjectID,
 		&i.Direction,
 		&i.Amount,
+		&i.Stage,
 		&i.TransactionDate,
 		&i.CategoryID,
 		&i.VendorID,
@@ -40,7 +41,7 @@ func (q *Queries) GetTransactionById(ctx context.Context, transactionID uuid.UUI
 }
 
 const getTransactionByProject = `-- name: GetTransactionByProject :many
-SELECT transaction_id, project_id, direction, amount, transaction_date, category_id, vendor_id, termin_id, description, reference, is_refund, is_void, created_by, created_at, updated_at FROM transactions
+SELECT transaction_id, project_id, direction, amount, stage, transaction_date, category_id, vendor_id, termin_id, description, reference, is_refund, is_void, created_by, created_at, updated_at FROM transactions
 WHERE project_id = $1
 `
 
@@ -58,6 +59,7 @@ func (q *Queries) GetTransactionByProject(ctx context.Context, projectID uuid.UU
 			&i.ProjectID,
 			&i.Direction,
 			&i.Amount,
+			&i.Stage,
 			&i.TransactionDate,
 			&i.CategoryID,
 			&i.VendorID,

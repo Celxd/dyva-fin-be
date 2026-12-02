@@ -7,18 +7,16 @@ import (
 	"time"
 
 	"dyva-fin-be/internal/domain"
-
-	"github.com/google/uuid"
 )
 
 type projectService struct {
-	repo       domain.ProjectRepository
+	repo domain.ProjectRepository
 }
 
 // NewProjectService creates a ProjectService.
 func NewProjectService(repo domain.ProjectRepository) domain.ProjectService {
 	return &projectService{
-		repo:       repo,
+		repo: repo,
 	}
 }
 
@@ -34,7 +32,7 @@ func (s *projectService) ListProjects(ctx context.Context, filter domain.Project
 	return s.repo.List(ctx, filter)
 }
 
-func (s *projectService) GetProject(ctx context.Context, id uuid.UUID) (domain.Project, error) {
+func (s *projectService) GetProject(ctx context.Context, id int32) (domain.Project, error) {
 	return s.repo.GetByID(ctx, id)
 }
 
@@ -76,7 +74,7 @@ func (s *projectService) CreateProject(ctx context.Context, input domain.CreateP
 	})
 }
 
-func (s *projectService) UpdateProject(ctx context.Context, id uuid.UUID, input domain.UpdateProjectInput) (domain.Project, error) {
+func (s *projectService) UpdateProject(ctx context.Context, id int32, input domain.UpdateProjectInput) (domain.Project, error) {
 	current, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		return domain.Project{}, err
@@ -137,7 +135,7 @@ func (s *projectService) UpdateProject(ctx context.Context, id uuid.UUID, input 
 	return s.repo.Update(ctx, id, merged)
 }
 
-func (s *projectService) DeleteProject(ctx context.Context, id uuid.UUID) error {
+func (s *projectService) DeleteProject(ctx context.Context, id int32) error {
 	if _, err := s.repo.GetByID(ctx, id); err != nil {
 		return err
 	}

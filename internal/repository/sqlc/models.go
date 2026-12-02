@@ -6,13 +6,99 @@ package sqlc
 
 import (
 	"database/sql"
+	"database/sql/driver"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
 )
 
+type Direction string
+
+const (
+	DirectionIn  Direction = "in"
+	DirectionOut Direction = "out"
+)
+
+func (e *Direction) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = Direction(s)
+	case string:
+		*e = Direction(s)
+	default:
+		return fmt.Errorf("unsupported scan type for Direction: %T", src)
+	}
+	return nil
+}
+
+type NullDirection struct {
+	Direction Direction
+	Valid     bool // Valid is true if Direction is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullDirection) Scan(value interface{}) error {
+	if value == nil {
+		ns.Direction, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.Direction.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullDirection) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.Direction), nil
+}
+
+type Stage string
+
+const (
+	StageRealized Stage = "realized"
+	StagePlanned  Stage = "planned"
+)
+
+func (e *Stage) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = Stage(s)
+	case string:
+		*e = Stage(s)
+	default:
+		return fmt.Errorf("unsupported scan type for Stage: %T", src)
+	}
+	return nil
+}
+
+type NullStage struct {
+	Stage Stage
+	Valid bool // Valid is true if Stage is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullStage) Scan(value interface{}) error {
+	if value == nil {
+		ns.Stage, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.Stage.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullStage) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.Stage), nil
+}
+
 type Category struct {
-	CategoryID uuid.UUID
+	CategoryID int32
 	Name       string
 	IsActive   bool
 }
@@ -26,30 +112,30 @@ type Client struct {
 }
 
 type Project struct {
-	ProjectID      uuid.UUID
+	ProjectID      int32
 	ClientID       uuid.NullUUID
 	Code           sql.NullString
 	Name           string
 	Status         sql.NullString
+	Description    sql.NullString
 	ContractAmount sql.NullInt64
 	ApprovedAt     sql.NullTime
 	StartDate      sql.NullTime
 	EndDate        sql.NullTime
 	CreatedAt      sql.NullTime
 	UpdatedAt      sql.NullTime
-	Description    sql.NullString
 }
 
 type ProjectBudgetsPerCat struct {
 	ID           uuid.UUID
-	ProjectID    uuid.UUID
-	CategoryID   uuid.UUID
+	ProjectID    int32
+	CategoryID   int32
 	BudgetAmount int64
 }
 
 type Termin struct {
-	TerminID    uuid.UUID
-	ProjectID   uuid.UUID
+	TerminID    int32
+	ProjectID   int32
 	SequenceNo  sql.NullInt32
 	Label       sql.NullString
 	Amount      int64
@@ -60,13 +146,14 @@ type Termin struct {
 type Transaction struct {
 	TransactionID   uuid.UUID
 	ProjectID       uuid.UUID
-	Direction       string
+	Direction       NullDirection
 	Amount          int32
+	Stage           NullStage
 	TransactionDate time.Time
-	CategoryID      uuid.UUID
-	VendorID        uuid.UUID
-	TerminID        uuid.UUID
-	Description     sql.NullString
+	CategoryID      sql.NullInt32
+	VendorID        uuid.NullUUID
+	TerminID        sql.NullInt32
+	Description     string
 	Reference       sql.NullString
 	IsRefund        bool
 	IsVoid          bool
