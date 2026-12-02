@@ -33,7 +33,7 @@ The database tests use `testcontainers-go`, so Docker must be running when you r
  
 ### Database Migrations
  
-Migrations live in `internal/database/migrations/` and run through the `migrate/migrate` Docker image against the database in `DB_URL` (defined at the top of the Makefile).
+Migrations live in `internal/database/migrations/`. The `make migrate` target applies them to the local database URL in the Makefile. For VPS deployment, use the Compose migration service described below.
  
 | Command | Description |
 | :--- | :--- |
@@ -43,6 +43,95 @@ Migrations live in `internal/database/migrations/` and run through the `migrate/
 | `make migrate-reset` | Drop the database and re-run all migrations |
  
 `make migrate-reset` deletes all data. Use it only on local development databases.
+
+## Deploying to a VPS (Ubuntu + Docker Compose)
+
+The Compose setup runs the API and PostgreSQL together. It persists PostgreSQL in a named Docker volume and uploaded attachments in `UPLOAD_HOST_DIR`. The database is reachable only from the Compose network; the API is published on `PORT` (8080 by default).
+
+### Important: IP-only HTTP is for temporary testing
+
+The API uses bearer JWTs. Direct HTTP access such as `http://YOUR_VPS_IP:8080` is **unencrypted** and can expose credentials, tokens, and financial data in transit. Use this setup only for temporary testing with non-sensitive data. Before production use, point a domain at the VPS and put the API behind HTTPS.
+
+### Deploy
+
+1. Connect to the VPS over SSH and check that Docker Compose is available:
+
+   ```sh
+   docker compose version
+   ```
+
+   If Docker is not installed, install Docker Engine and its Compose plugin using Docker's official Ubuntu instructions. Keep SSH allowed in your VPS firewall before enabling or changing firewall rules.
+
+2. Install Git if needed, then clone the repository. For a private repository, use the SSH clone URL with a configured deploy key, or configure HTTPS credentials securely; do not put a GitHub token in the clone URL.
+
+   ```sh
+   sudo apt update
+   sudo apt install -y git
+   sudo mkdir -p /opt/dyva-fin-be
+   sudo chown "$USER":"$USER" /opt/dyva-fin-be
+   git clone https://github.com/Celxd/dyva-fin-be.git /opt/dyva-fin-be
+   cd /opt/dyva-fin-be
+   ```
+
+3. Create a private environment file and persistent upload directory:
+
+   ```sh
+   cp .env.example .env
+   chmod 600 .env
+   sudo mkdir -p /var/lib/dyva-fin-be/uploads
+   ```
+
+   Edit `.env` and replace `DB_PASSWORD` and `JWT_SECRET` with different, randomly generated values. For example, generate each value with `openssl rand -hex 32` and paste it into the file; do not commit `.env` or share its contents. Keep `UPLOAD_HOST_DIR=/var/lib/dyva-fin-be/uploads`. If a browser frontend is hosted elsewhere, set `CORS_ALLOWED_ORIGINS` to that frontend's exact origin.
+
+4. Allow the API port through the VPS firewall and any provider firewall. Keep the database port closed; it is not published to the host.
+
+   ```sh
+   sudo ufw allow OpenSSH
+   sudo ufw allow 8080/tcp
+   sudo ufw enable
+   ```
+
+   If SSH uses a non-standard port or `PORT` differs from 8080, allow the correct port before enabling the firewall.
+
+5. Validate the Compose configuration, start PostgreSQL, apply migrations, then build and start the API:
+
+   ```sh
+   docker compose config -q
+   docker compose up -d postgres
+   docker compose --profile tools run --rm migrate
+   docker compose up -d --build app
+   docker compose ps
+   ```
+
+   The migration command uses the migration files bundled in the repository. Run it before starting the API on the first deploy and after pulling changes that add migrations.
+
+6. Check the health endpoint locally on the VPS and then from your computer:
+
+   ```sh
+   curl http://127.0.0.1:8080/api/v1/health
+   ```
+
+   Open `http://YOUR_VPS_IP:8080/api/v1/health` from your computer. A healthy response reports the API and database as up.
+
+### Update and back up
+
+To deploy a code update, SSH into the VPS and run:
+
+```sh
+cd /opt/dyva-fin-be
+git pull
+docker compose --profile tools run --rm migrate
+docker compose up -d --build app
+docker compose ps
+```
+
+Back up both PostgreSQL and `/var/lib/dyva-fin-be/uploads` regularly, and store copies off the VPS. For example, create a database dump from the PostgreSQL container with:
+
+```sh
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$HOME/dyva-fin-db-$(date +%F).sql"
+```
+
+Copy the upload directory into the same backup set. `docker compose down` preserves the database volume; **do not** use `docker compose down -v` unless you intend to delete the database data.
 
 
 

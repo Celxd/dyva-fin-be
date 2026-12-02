@@ -4,22 +4,41 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: dyva-fin-be
-    restart: on-failure:5
+    restart: unless-stopped
     ports:
-      - ${PORT}:${PORT}
+      - "${PORT:-8080}:${PORT:-8080}"
     environment:
-      APP_ENV: ${APP_ENV}
-      PORT: ${PORT}
-      DB_HOST: ${DB_HOST}
-      DB_PORT: ${DB_PORT}
-      DB_DATABASE: ${DB_DATABASE}
-      DB_USERNAME: ${DB_USERNAME}
-      DB_PASSWORD: ${DB_PASSWORD}
-      DB_SCHEMA: ${DB_SCHEMA}
-      JWT_SECRET: ${JWT_SECRET}
+      APP_ENV: ${APP_ENV:-production}
+      PORT: ${PORT:-8080}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE:?Set DB_DATABASE in .env}
+      DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in .env}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      DB_SCHEMA: ${DB_SCHEMA:-public}
+      DB_SSL_MODE: ${DB_SSL_MODE:-disable}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
       UPLOAD_DIR: /data/uploads
     volumes:
       - ${UPLOAD_HOST_DIR:-./uploads}:/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - dyva-fin-net
+
+  migrate:
+    image: migrate/migrate:v4.18.3
+    profiles:
+      - tools
+    command:
+      - "-path=/migrations"
+      - "-database"
+      - "postgres://${DB_USERNAME:?Set DB_USERNAME in .env}:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/${DB_DATABASE:?Set DB_DATABASE in .env}?sslmode=disable"
+      - "up"
+    volumes:
+      - ./internal/database/migrations:/migrations:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -31,11 +50,9 @@ services:
     image: postgres:19-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${DB_DATABASE}
-      POSTGRES_USER: ${DB_USERNAME}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-    ports:
-      - "${DB_PORT}:5432"
+      POSTGRES_DB: ${DB_DATABASE:?Set DB_DATABASE in .env}
+      POSTGRES_USER: ${DB_USERNAME:?Set DB_USERNAME in .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     volumes:
       - psql_volume_bp:/var/lib/postgresql
     healthcheck:

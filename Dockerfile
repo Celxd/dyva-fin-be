@@ -12,7 +12,7 @@ RUN go build -o main cmd/api/main.go
 FROM alpine:3.24.4
 WORKDIR /app
 COPY --from=build /app/main /app/main
-EXPOSE ${PORT}
+EXPOSE 8080
 CMD ["./main"]
 
 
