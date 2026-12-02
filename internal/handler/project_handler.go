@@ -54,8 +54,8 @@ func NewProjectHandler(service domain.ProjectService, logger *slog.Logger) *Proj
 	}
 }
 
-// RegisterRoutes registers project CRUD routes on the given router group.
-func (h *ProjectHandler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
+// RegisterRoutes registers project CRUD routes and returns the group for project subresources.
+func (h *ProjectHandler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) *gin.RouterGroup {
 	projects := rg.Group("/projects", authMiddleware)
 	{
 		projects.GET("", h.ListProjects)
@@ -64,6 +64,7 @@ func (h *ProjectHandler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.
 		projects.PATCH("/:id", h.UpdateProject)
 		projects.DELETE("/:id", h.DeleteProject)
 	}
+	return projects
 }
 
 func (h *ProjectHandler) ListProjects(c *gin.Context) {

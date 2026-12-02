@@ -13,6 +13,9 @@ import (
 type mockTransactionRepo struct {
 	getByIDFunc      func(ctx context.Context, id uuid.UUID) (domain.Transaction, error)
 	getByProjectFunc func(ctx context.Context, projectID int32) ([]domain.Transaction, error)
+	createFunc       func(ctx context.Context, input domain.CreateTransactionInput) (domain.Transaction, error)
+	updateFunc       func(ctx context.Context, id uuid.UUID, input domain.UpdateTransactionInput) (domain.Transaction, error)
+	deleteFunc       func(ctx context.Context, id uuid.UUID) error
 }
 
 func (m *mockTransactionRepo) GetByID(ctx context.Context, id uuid.UUID) (domain.Transaction, error) {
@@ -21,6 +24,18 @@ func (m *mockTransactionRepo) GetByID(ctx context.Context, id uuid.UUID) (domain
 
 func (m *mockTransactionRepo) GetByProject(ctx context.Context, projectID int32) ([]domain.Transaction, error) {
 	return m.getByProjectFunc(ctx, projectID)
+}
+
+func (m *mockTransactionRepo) Create(ctx context.Context, input domain.CreateTransactionInput) (domain.Transaction, error) {
+	return m.createFunc(ctx, input)
+}
+
+func (m *mockTransactionRepo) Update(ctx context.Context, id uuid.UUID, input domain.UpdateTransactionInput) (domain.Transaction, error) {
+	return m.updateFunc(ctx, id, input)
+}
+
+func (m *mockTransactionRepo) Delete(ctx context.Context, id uuid.UUID) error {
+	return m.deleteFunc(ctx, id)
 }
 
 func TestTransactionService_GetTransactionDetail(t *testing.T) {
@@ -106,5 +121,59 @@ func TestTransactionService_GetTransactionByProject_PassesRepositoryError(t *tes
 	_, err := svc.GetTransactionByProject(context.Background(), 17)
 	if !errors.Is(err, repoErr) {
 		t.Fatalf("expected repository error, got %v", err)
+	}
+}
+
+func TestTransactionService_CreateTransaction(t *testing.T) {
+	input := domain.CreateTransactionInput{ProjectID: 17, Direction: "out", Stage: "planned"}
+	expected := domain.Transaction{TransactionID: uuid.New(), ProjectID: input.ProjectID}
+	repo := &mockTransactionRepo{
+		createFunc: func(_ context.Context, actual domain.CreateTransactionInput) (domain.Transaction, error) {
+			if actual != input {
+				t.Fatalf("expected input %+v, got %+v", input, actual)
+			}
+			return expected, nil
+		},
+	}
+
+	actual, err := NewTransactionService(repo).CreateTransaction(context.Background(), input)
+	if err != nil || actual != expected {
+		t.Fatalf("expected transaction %+v without error, got %+v, %v", expected, actual, err)
+	}
+}
+
+func TestTransactionService_UpdateTransaction(t *testing.T) {
+	transactionID := uuid.New()
+	amount := int64(900)
+	input := domain.UpdateTransactionInput{Amount: &amount}
+	expected := domain.Transaction{TransactionID: transactionID, Amount: amount}
+	repo := &mockTransactionRepo{
+		updateFunc: func(_ context.Context, id uuid.UUID, actual domain.UpdateTransactionInput) (domain.Transaction, error) {
+			if id != transactionID || actual.Amount == nil || *actual.Amount != amount {
+				t.Fatalf("unexpected update arguments: %s %+v", id, actual)
+			}
+			return expected, nil
+		},
+	}
+
+	actual, err := NewTransactionService(repo).UpdateTransaction(context.Background(), transactionID, input)
+	if err != nil || actual != expected {
+		t.Fatalf("expected transaction %+v without error, got %+v, %v", expected, actual, err)
+	}
+}
+
+func TestTransactionService_DeleteTransaction(t *testing.T) {
+	transactionID := uuid.New()
+	repo := &mockTransactionRepo{
+		deleteFunc: func(_ context.Context, id uuid.UUID) error {
+			if id != transactionID {
+				t.Fatalf("expected transaction ID %s, got %s", transactionID, id)
+			}
+			return nil
+		},
+	}
+
+	if err := NewTransactionService(repo).DeleteTransaction(context.Background(), transactionID); err != nil {
+		t.Fatalf("DeleteTransaction returned an error: %v", err)
 	}
 }

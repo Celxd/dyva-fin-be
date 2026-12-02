@@ -79,12 +79,13 @@ func (s *Server) RegisterRoutes() http.Handler {
 		projectRepo := repository.NewProjectRepository(s.db.DB())
 		projectService := service.NewProjectService(projectRepo)
 		projectHandler := handler.NewProjectHandler(projectService, logger)
-		projectHandler.RegisterRoutes(apiV1, authMiddleware)
+		projectRoutes := projectHandler.RegisterRoutes(apiV1, authMiddleware)
 
 		transactionRepo := repository.NewTransactionRepository(s.db.DB())
 		transactionService := service.NewTransactionService(transactionRepo)
 		transactionHandler := handler.NewTransactionHandler(transactionService, logger)
 		transactionHandler.RegisterRoutes(apiV1, authMiddleware)
+		transactionHandler.RegisterProjectRoutes(projectRoutes)
 	}
 
 	return r

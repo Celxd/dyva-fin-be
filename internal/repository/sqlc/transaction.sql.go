@@ -7,9 +7,74 @@ package sqlc
 
 import (
 	"context"
+	"database/sql"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+const createTransaction = `-- name: CreateTransaction :one
+INSERT INTO transactions (
+    project_id, direction, amount, stage, transaction_date, description, created_by
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING transaction_id, project_id, direction, amount, stage, transaction_date, category_id, vendor_id, termin_id, description, reference, is_refund, is_void, created_by, created_at, updated_at
+`
+
+type CreateTransactionParams struct {
+	ProjectID       int32
+	Direction       NullDirection
+	Amount          int64
+	Stage           NullStage
+	TransactionDate time.Time
+	Description     string
+	CreatedBy       uuid.UUID
+}
+
+func (q *Queries) CreateTransaction(ctx context.Context, arg CreateTransactionParams) (Transaction, error) {
+	row := q.db.QueryRowContext(ctx, createTransaction,
+		arg.ProjectID,
+		arg.Direction,
+		arg.Amount,
+		arg.Stage,
+		arg.TransactionDate,
+		arg.Description,
+		arg.CreatedBy,
+	)
+	var i Transaction
+	err := row.Scan(
+		&i.TransactionID,
+		&i.ProjectID,
+		&i.Direction,
+		&i.Amount,
+		&i.Stage,
+		&i.TransactionDate,
+		&i.CategoryID,
+		&i.VendorID,
+		&i.TerminID,
+		&i.Description,
+		&i.Reference,
+		&i.IsRefund,
+		&i.IsVoid,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const deleteTransaction = `-- name: DeleteTransaction :execrows
+DELETE FROM transactions
+WHERE transaction_id = $1
+`
+
+func (q *Queries) DeleteTransaction(ctx context.Context, transactionID uuid.UUID) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteTransaction, transactionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
 
 const getTransactionById = `-- name: GetTransactionById :one
 SELECT transaction_id, project_id, direction, amount, stage, transaction_date, category_id, vendor_id, termin_id, description, reference, is_refund, is_void, created_by, created_at, updated_at FROM transactions
@@ -83,4 +148,56 @@ func (q *Queries) GetTransactionByProject(ctx context.Context, projectID int32) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateTransaction = `-- name: UpdateTransaction :one
+UPDATE transactions
+SET direction = COALESCE($1::direction, direction),
+    stage = COALESCE($2::stage, stage),
+    transaction_date = COALESCE($3::date, transaction_date),
+    description = COALESCE($4::text, description),
+    amount = COALESCE($5::bigint, amount),
+    updated_at = CURRENT_TIMESTAMP
+WHERE transaction_id = $6
+RETURNING transaction_id, project_id, direction, amount, stage, transaction_date, category_id, vendor_id, termin_id, description, reference, is_refund, is_void, created_by, created_at, updated_at
+`
+
+type UpdateTransactionParams struct {
+	Direction       NullDirection
+	Stage           NullStage
+	TransactionDate sql.NullTime
+	Description     sql.NullString
+	Amount          sql.NullInt64
+	TransactionID   uuid.UUID
+}
+
+func (q *Queries) UpdateTransaction(ctx context.Context, arg UpdateTransactionParams) (Transaction, error) {
+	row := q.db.QueryRowContext(ctx, updateTransaction,
+		arg.Direction,
+		arg.Stage,
+		arg.TransactionDate,
+		arg.Description,
+		arg.Amount,
+		arg.TransactionID,
+	)
+	var i Transaction
+	err := row.Scan(
+		&i.TransactionID,
+		&i.ProjectID,
+		&i.Direction,
+		&i.Amount,
+		&i.Stage,
+		&i.TransactionDate,
+		&i.CategoryID,
+		&i.VendorID,
+		&i.TerminID,
+		&i.Description,
+		&i.Reference,
+		&i.IsRefund,
+		&i.IsVoid,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }

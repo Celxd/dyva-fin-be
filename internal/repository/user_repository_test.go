@@ -17,29 +17,33 @@ import (
 )
 
 type repositoryTestQuery func(string, []driver.NamedValue) (driver.Rows, error)
+type repositoryTestExec func(string, []driver.NamedValue) (driver.Result, error)
 
 type repositoryTestConnector struct {
 	query repositoryTestQuery
+	exec  repositoryTestExec
 }
 
 func (c repositoryTestConnector) Connect(context.Context) (driver.Conn, error) {
-	return repositoryTestConn{query: c.query}, nil
+	return repositoryTestConn{query: c.query, exec: c.exec}, nil
 }
 
 func (c repositoryTestConnector) Driver() driver.Driver {
-	return repositoryTestDriver{query: c.query}
+	return repositoryTestDriver{query: c.query, exec: c.exec}
 }
 
 type repositoryTestDriver struct {
 	query repositoryTestQuery
+	exec  repositoryTestExec
 }
 
 func (d repositoryTestDriver) Open(string) (driver.Conn, error) {
-	return repositoryTestConn{query: d.query}, nil
+	return repositoryTestConn{query: d.query, exec: d.exec}, nil
 }
 
 type repositoryTestConn struct {
 	query repositoryTestQuery
+	exec  repositoryTestExec
 }
 
 func (repositoryTestConn) Prepare(string) (driver.Stmt, error) {
@@ -56,6 +60,23 @@ func (repositoryTestConn) Begin() (driver.Tx, error) {
 
 func (c repositoryTestConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	return c.query(query, args)
+}
+
+func (c repositoryTestConn) ExecContext(_ context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+	if c.exec == nil {
+		return nil, errors.New("exec is not supported")
+	}
+	return c.exec(query, args)
+}
+
+type repositoryTestResultValue int64
+
+func (r repositoryTestResultValue) LastInsertId() (int64, error) {
+	return 0, errors.New("last insert ID is not supported")
+}
+
+func (r repositoryTestResultValue) RowsAffected() (int64, error) {
+	return int64(r), nil
 }
 
 type repositoryTestRows struct {
@@ -81,9 +102,13 @@ func (r *repositoryTestRows) Next(dest []driver.Value) error {
 	return nil
 }
 
-func newRepositoryTestDB(t *testing.T, query repositoryTestQuery) *sql.DB {
+func newRepositoryTestDB(t *testing.T, query repositoryTestQuery, exec ...repositoryTestExec) *sql.DB {
 	t.Helper()
-	db := sql.OpenDB(repositoryTestConnector{query: query})
+	var execFn repositoryTestExec
+	if len(exec) > 0 {
+		execFn = exec[0]
+	}
+	db := sql.OpenDB(repositoryTestConnector{query: query, exec: execFn})
 	t.Cleanup(func() {
 		if err := db.Close(); err != nil {
 			t.Errorf("close test database: %v", err)

@@ -101,6 +101,16 @@ Migrations live in `internal/database/migrations/` and run through the `migrate/
 | PATCH | `/projects/:id` | Updates project details such as client, status, amount, and dates. |
 | DELETE | `/projects/:id` | Deletes a project. |
 
+## Transactions
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/transaction` | Creates a transaction with `project_id`, `direction`, `stage`, `date` (`YYYY-MM-DD`), `description`, and `amount`. |
+| GET | `/transaction/:id` | Retrieves a transaction by UUID. |
+| PATCH | `/transaction/:id` | Updates any subset of `direction`, `stage`, `date` (`YYYY-MM-DD`), `description`, and `amount`. |
+| DELETE | `/transaction/:id` | Deletes a transaction. |
+| GET | `/projects/:id/transactions` | Lists transactions belonging to a project. |
+
 ## Termins
 
 A termin represents a project payment milestone or installment.

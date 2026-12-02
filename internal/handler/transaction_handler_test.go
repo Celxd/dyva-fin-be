@@ -6,9 +6,11 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"cloud.google.com/go/civil"
 	"dyva-fin-be/internal/apierror"
 	"dyva-fin-be/internal/auth"
 	"dyva-fin-be/internal/config"
@@ -20,7 +22,11 @@ import (
 )
 
 type mockTransactionService struct {
-	getTransactionDetailFunc func(ctx context.Context, id uuid.UUID) (domain.Transaction, error)
+	getTransactionDetailFunc    func(ctx context.Context, id uuid.UUID) (domain.Transaction, error)
+	getTransactionByProjectFunc func(ctx context.Context, projectID int32) ([]domain.Transaction, error)
+	createTransactionFunc       func(ctx context.Context, input domain.CreateTransactionInput) (domain.Transaction, error)
+	updateTransactionFunc       func(ctx context.Context, id uuid.UUID, input domain.UpdateTransactionInput) (domain.Transaction, error)
+	deleteTransactionFunc       func(ctx context.Context, id uuid.UUID) error
 }
 
 func (m *mockTransactionService) GetTransactionDetail(ctx context.Context, id uuid.UUID) (domain.Transaction, error) {
@@ -28,7 +34,19 @@ func (m *mockTransactionService) GetTransactionDetail(ctx context.Context, id uu
 }
 
 func (m *mockTransactionService) GetTransactionByProject(ctx context.Context, projectID int32) ([]domain.Transaction, error) {
-	return nil, nil
+	return m.getTransactionByProjectFunc(ctx, projectID)
+}
+
+func (m *mockTransactionService) CreateTransaction(ctx context.Context, input domain.CreateTransactionInput) (domain.Transaction, error) {
+	return m.createTransactionFunc(ctx, input)
+}
+
+func (m *mockTransactionService) UpdateTransaction(ctx context.Context, id uuid.UUID, input domain.UpdateTransactionInput) (domain.Transaction, error) {
+	return m.updateTransactionFunc(ctx, id, input)
+}
+
+func (m *mockTransactionService) DeleteTransaction(ctx context.Context, id uuid.UUID) error {
+	return m.deleteTransactionFunc(ctx, id)
 }
 
 func setupTransactionTestRouter(t *testing.T, svc domain.TransactionService) (*gin.Engine, string) {
@@ -49,7 +67,12 @@ func setupTransactionTestRouter(t *testing.T, svc domain.TransactionService) (*g
 	}
 
 	handler := NewTransactionHandler(svc, discardLogger())
-	handler.RegisterRoutes(router.Group("/api/v1"), middleware.JWTAuth(tokenManager))
+	apiV1 := router.Group("/api/v1")
+	authMiddleware := middleware.JWTAuth(tokenManager)
+	handler.RegisterRoutes(apiV1, authMiddleware)
+	projects := apiV1.Group("/projects", authMiddleware)
+	projects.GET("/:id", func(c *gin.Context) {})
+	handler.RegisterProjectRoutes(projects)
 	return router, token
 }
 
@@ -175,5 +198,248 @@ func TestTransactionHandler_GetTransactionDetail_Unauthorized(t *testing.T) {
 	}
 	if errResp.Error.Status != apierror.StatusUnauthenticated {
 		t.Fatalf("unexpected error envelope: %+v", errResp)
+	}
+}
+
+func TestTransactionHandler_GetTransactionByProject_Success(t *testing.T) {
+	projectID := int32(23)
+	transactionDate := civil.DateOf(time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC))
+	expected := []domain.Transaction{
+		{TransactionID: uuid.New(), ProjectID: projectID, TransactionDate: transactionDate, Amount: 2500},
+		{TransactionID: uuid.New(), ProjectID: projectID, TransactionDate: transactionDate, Amount: 1200},
+	}
+	svc := &mockTransactionService{
+		getTransactionByProjectFunc: func(ctx context.Context, id int32) ([]domain.Transaction, error) {
+			if id != projectID {
+				t.Fatalf("expected project ID %d, got %d", projectID, id)
+			}
+			return expected, nil
+		},
+	}
+
+	router, token := setupTransactionTestRouter(t, svc)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/23/transactions", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s", rr.Code, rr.Body.String())
+	}
+	var actual []domain.Transaction
+	if err := json.Unmarshal(rr.Body.Bytes(), &actual); err != nil {
+		t.Fatalf("failed to decode transactions: %v", err)
+	}
+	if len(actual) != len(expected) {
+		t.Fatalf("expected %d transactions, got %d", len(expected), len(actual))
+	}
+	for i := range expected {
+		if actual[i].TransactionID != expected[i].TransactionID ||
+			actual[i].ProjectID != expected[i].ProjectID ||
+			actual[i].Amount != expected[i].Amount {
+			t.Errorf("unexpected transaction at index %d: %+v", i, actual[i])
+		}
+	}
+}
+
+func TestTransactionHandler_GetTransactionByProject_Empty(t *testing.T) {
+	svc := &mockTransactionService{
+		getTransactionByProjectFunc: func(ctx context.Context, projectID int32) ([]domain.Transaction, error) {
+			return []domain.Transaction{}, nil
+		},
+	}
+
+	router, token := setupTransactionTestRouter(t, svc)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/23/transactions", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s", rr.Code, rr.Body.String())
+	}
+	var actual []domain.Transaction
+	if err := json.Unmarshal(rr.Body.Bytes(), &actual); err != nil {
+		t.Fatalf("failed to decode transactions: %v", err)
+	}
+	if actual == nil || len(actual) != 0 {
+		t.Fatalf("expected an empty array, got %#v", actual)
+	}
+}
+
+func TestTransactionHandler_GetTransactionByProject_InvalidProjectID(t *testing.T) {
+	router, token := setupTransactionTestRouter(t, &mockTransactionService{})
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/0/transactions", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("expected status 400, got %d: %s", rr.Code, rr.Body.String())
+	}
+	var errResp apierror.ErrorResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &errResp); err != nil {
+		t.Fatalf("failed to decode error response: %v", err)
+	}
+	if errResp.Error.Status != apierror.StatusInvalidArgument {
+		t.Fatalf("unexpected error envelope: %+v", errResp)
+	}
+}
+
+func TestTransactionHandler_GetTransactionByProject_NotFound(t *testing.T) {
+	svc := &mockTransactionService{
+		getTransactionByProjectFunc: func(ctx context.Context, projectID int32) ([]domain.Transaction, error) {
+			return nil, domain.ErrNotFound
+		},
+	}
+
+	router, token := setupTransactionTestRouter(t, svc)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/23/transactions", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("expected status 404, got %d: %s", rr.Code, rr.Body.String())
+	}
+	var errResp apierror.ErrorResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &errResp); err != nil {
+		t.Fatalf("failed to decode error response: %v", err)
+	}
+	if errResp.Error.Status != apierror.StatusNotFound {
+		t.Fatalf("unexpected error envelope: %+v", errResp)
+	}
+}
+
+func TestTransactionHandler_GetTransactionByProject_InternalError(t *testing.T) {
+	svc := &mockTransactionService{
+		getTransactionByProjectFunc: func(ctx context.Context, projectID int32) ([]domain.Transaction, error) {
+			return nil, errors.New("database unavailable")
+		},
+	}
+
+	router, token := setupTransactionTestRouter(t, svc)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/23/transactions", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusInternalServerError {
+		t.Fatalf("expected status 500, got %d: %s", rr.Code, rr.Body.String())
+	}
+	var errResp apierror.ErrorResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &errResp); err != nil {
+		t.Fatalf("failed to decode error response: %v", err)
+	}
+	if errResp.Error.Status != apierror.StatusInternal {
+		t.Fatalf("unexpected error envelope: %+v", errResp)
+	}
+}
+
+func TestTransactionHandler_CreateTransaction_Success(t *testing.T) {
+	expectedDate := civil.Date{Year: 2026, Month: time.January, Day: 2}
+	svc := &mockTransactionService{
+		createTransactionFunc: func(_ context.Context, input domain.CreateTransactionInput) (domain.Transaction, error) {
+			if input.ProjectID != 23 || input.Direction != "in" || input.Stage != "realized" ||
+				input.TransactionDate != expectedDate || input.Description != "Deposit" ||
+				input.Amount != 2500 || input.CreatedBy == uuid.Nil {
+				t.Fatalf("unexpected create input: %+v", input)
+			}
+			return domain.Transaction{
+				TransactionID: uuid.New(),
+				ProjectID:     input.ProjectID,
+				Direction:     input.Direction,
+				Stage:         input.Stage,
+				Amount:        input.Amount,
+			}, nil
+		},
+	}
+
+	router, token := setupTransactionTestRouter(t, svc)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/transaction", strings.NewReader(
+		`{"project_id":23,"direction":"in","stage":"realized","date":"2026-01-02","description":"Deposit","amount":2500}`,
+	))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("expected status 201, got %d: %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestTransactionHandler_CreateTransaction_InvalidDate(t *testing.T) {
+	router, token := setupTransactionTestRouter(t, &mockTransactionService{})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/transaction", strings.NewReader(
+		`{"project_id":23,"direction":"in","stage":"realized","date":"not-a-date","description":"Deposit","amount":2500}`,
+	))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("expected status 400, got %d: %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestTransactionHandler_UpdateTransaction_PartialSuccess(t *testing.T) {
+	transactionID := uuid.New()
+	expectedAmount := int64(900)
+	svc := &mockTransactionService{
+		updateTransactionFunc: func(_ context.Context, id uuid.UUID, input domain.UpdateTransactionInput) (domain.Transaction, error) {
+			if id != transactionID || input.Amount == nil || *input.Amount != expectedAmount ||
+				input.Direction != nil || input.Stage != nil || input.TransactionDate != nil || input.Description != nil {
+				t.Fatalf("unexpected partial update: id=%s input=%+v", id, input)
+			}
+			return domain.Transaction{TransactionID: id, Amount: expectedAmount}, nil
+		},
+	}
+
+	router, token := setupTransactionTestRouter(t, svc)
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/transaction/"+transactionID.String(), strings.NewReader(`{"amount":900}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestTransactionHandler_UpdateTransaction_RejectsEmptyPatch(t *testing.T) {
+	router, token := setupTransactionTestRouter(t, &mockTransactionService{})
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/transaction/"+uuid.NewString(), strings.NewReader(`{}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("expected status 400, got %d: %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestTransactionHandler_DeleteTransaction_Success(t *testing.T) {
+	transactionID := uuid.New()
+	svc := &mockTransactionService{
+		deleteTransactionFunc: func(_ context.Context, id uuid.UUID) error {
+			if id != transactionID {
+				t.Fatalf("expected transaction ID %s, got %s", transactionID, id)
+			}
+			return nil
+		},
+	}
+
+	router, token := setupTransactionTestRouter(t, svc)
+	req := httptest.NewRequest(http.MethodDelete, "/api/v1/transaction/"+transactionID.String(), nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusNoContent {
+		t.Fatalf("expected status 204, got %d: %s", rr.Code, rr.Body.String())
 	}
 }
