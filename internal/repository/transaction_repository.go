@@ -123,6 +123,7 @@ func transactionFromSQL(row sqlc.Transaction) domain.Transaction {
 		Reference:       nullStringToString(row.Reference),
 		IsRefund:        row.IsRefund,
 		IsVoid:          row.IsVoid,
+		HasFile:         row.FileLink.Valid,
 		CreatedBy:       row.CreatedBy,
 		CreatedAt:       row.CreatedAt,
 		UpdatedAt:       row.UpdatedAt,

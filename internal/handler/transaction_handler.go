@@ -31,18 +31,23 @@ type updateTransactionRequest struct {
 }
 
 type TransactionHandler struct {
-	transactionService domain.TransactionService
-	logger             *slog.Logger
+	transactionService           domain.TransactionService
+	transactionAttachmentService domain.TransactionAttachmentService
+	logger                       *slog.Logger
 }
 
-func NewTransactionHandler(transactionService domain.TransactionService, logger *slog.Logger) *TransactionHandler {
+func NewTransactionHandler(transactionService domain.TransactionService, logger *slog.Logger, attachmentServices ...domain.TransactionAttachmentService) *TransactionHandler {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &TransactionHandler{
+	handler := &TransactionHandler{
 		transactionService: transactionService,
 		logger:             logger,
 	}
+	if len(attachmentServices) > 0 {
+		handler.transactionAttachmentService = attachmentServices[0]
+	}
+	return handler
 }
 
 func (h *TransactionHandler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
@@ -52,6 +57,11 @@ func (h *TransactionHandler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware 
 		transactions.POST("", h.CreateTransaction)
 		transactions.PATCH("/:id", h.UpdateTransaction)
 		transactions.DELETE("/:id", h.DeleteTransaction)
+		if h.transactionAttachmentService != nil {
+			transactions.PUT("/:id/file", h.UploadTransactionFile)
+			transactions.GET("/:id/file", h.GetTransactionFile)
+			transactions.DELETE("/:id/file", h.DeleteTransactionFile)
+		}
 	}
 }
 
@@ -211,7 +221,13 @@ func (h *TransactionHandler) DeleteTransaction(c *gin.Context) {
 		return
 	}
 
-	if err := h.transactionService.DeleteTransaction(c.Request.Context(), id); err != nil {
+	var err error
+	if h.transactionAttachmentService != nil {
+		err = h.transactionAttachmentService.DeleteTransaction(c.Request.Context(), id)
+	} else {
+		err = h.transactionService.DeleteTransaction(c.Request.Context(), id)
+	}
+	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			apierror.NotFound(c, "Transaction not found.")
 			return

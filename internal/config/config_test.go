@@ -19,6 +19,7 @@ func TestLoad_SuccessAndDefaults(t *testing.T) {
 	t.Setenv("JWT_SECRET", "test-secret")
 	t.Setenv("JWT_ISSUER", "")
 	t.Setenv("JWT_ACCESS_TOKEN_TTL", "")
+	t.Setenv("UPLOAD_DIR", "/tmp/dyva-uploads")
 
 	cfg, err := Load()
 	if err != nil {
@@ -35,6 +36,9 @@ func TestLoad_SuccessAndDefaults(t *testing.T) {
 	}
 	if cfg.JWT.Secret != "test-secret" || cfg.JWT.Issuer != "dyva-fin-be" || cfg.JWT.AccessTokenTTL != 24*time.Hour {
 		t.Errorf("unexpected JWT defaults: %+v", cfg.JWT)
+	}
+	if cfg.UploadDir != "/tmp/dyva-uploads" {
+		t.Errorf("unexpected upload directory: %q", cfg.UploadDir)
 	}
 }
 

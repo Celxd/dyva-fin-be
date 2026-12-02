@@ -22,6 +22,7 @@ type Transaction struct {
 	Reference       *string    `json:"reference"`
 	IsRefund        bool       `json:"is_refund"`
 	IsVoid          bool       `json:"is_void"`
+	HasFile         bool       `json:"has_file"`
 	CreatedBy       uuid.UUID  `json:"created_by"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`

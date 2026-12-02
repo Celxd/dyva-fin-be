@@ -49,7 +49,7 @@ func (m *mockTransactionService) DeleteTransaction(ctx context.Context, id uuid.
 	return m.deleteTransactionFunc(ctx, id)
 }
 
-func setupTransactionTestRouter(t *testing.T, svc domain.TransactionService) (*gin.Engine, string) {
+func setupTransactionTestRouter(t *testing.T, svc domain.TransactionService, attachmentServices ...domain.TransactionAttachmentService) (*gin.Engine, string) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -66,7 +66,7 @@ func setupTransactionTestRouter(t *testing.T, svc domain.TransactionService) (*g
 		t.Fatalf("failed to generate test access token: %v", err)
 	}
 
-	handler := NewTransactionHandler(svc, discardLogger())
+	handler := NewTransactionHandler(svc, discardLogger(), attachmentServices...)
 	apiV1 := router.Group("/api/v1")
 	authMiddleware := middleware.JWTAuth(tokenManager)
 	handler.RegisterRoutes(apiV1, authMiddleware)

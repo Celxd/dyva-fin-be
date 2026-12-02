@@ -109,7 +109,16 @@ Migrations live in `internal/database/migrations/` and run through the `migrate/
 | GET | `/transaction/:id` | Retrieves a transaction by UUID. |
 | PATCH | `/transaction/:id` | Updates any subset of `direction`, `stage`, `date` (`YYYY-MM-DD`), `description`, and `amount`. |
 | DELETE | `/transaction/:id` | Deletes a transaction. |
+| PUT | `/transaction/:id/file` | Uploads or replaces the transaction's one supporting file (`multipart/form-data`, field `file`; maximum 10,000,000 bytes). |
+| GET | `/transaction/:id/file` | Views a PDF/image inline or downloads an Office document. |
+| DELETE | `/transaction/:id/file` | Deletes the transaction's supporting file. |
 | GET | `/projects/:id/transactions` | Lists transactions belonging to a project. |
+
+Transaction responses include `has_file` so clients can show attachment actions without exposing the server-side storage key.
+
+Attachments accept PDF, JPG, PNG, DOCX, and XLSX. The API enforces a maximum file payload of exactly 10,000,000 bytes (decimal 10 MB). Files are stored outside the database under `UPLOAD_DIR` and referenced by a generated relative key in `transactions.file_link`.
+
+Docker Compose mounts `UPLOAD_HOST_DIR` (default `./uploads`) at `/data/uploads`. For deployment, set `UPLOAD_HOST_DIR` to a persistent host directory such as `/var/app-data/uploads`, ensure the backend container can write to it, and include that directory alongside the PostgreSQL dump in backups. Do not expose the upload directory through a static web server; file access must go through the authenticated API. Because filesystem and database commits cannot be atomic, periodically reconcile old files against `transactions.file_link` and remove only unreferenced files older than an appropriate grace period.
 
 ## Termins
 

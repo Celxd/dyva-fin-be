@@ -157,6 +157,7 @@ type Transaction struct {
 	Reference       sql.NullString
 	IsRefund        bool
 	IsVoid          bool
+	FileLink        sql.NullString
 	CreatedBy       uuid.UUID
 	CreatedAt       time.Time
 	UpdatedAt       time.Time

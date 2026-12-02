@@ -17,6 +17,7 @@ CREATE TABLE
         reference TEXT,
         is_refund BOOLEAN NOT NULL DEFAULT FALSE,
         is_void BOOLEAN NOT NULL DEFAULT FALSE,
+        file_link TEXT,
         created_by UUID NOT NULL,
         created_at TIMESTAMP NOT NULL DEFAULT NOW (),
         updated_at TIMESTAMP NOT NULL DEFAULT NOW (),

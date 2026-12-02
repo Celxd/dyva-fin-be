@@ -83,7 +83,9 @@ func (s *Server) RegisterRoutes() http.Handler {
 
 		transactionRepo := repository.NewTransactionRepository(s.db.DB())
 		transactionService := service.NewTransactionService(transactionRepo)
-		transactionHandler := handler.NewTransactionHandler(transactionService, logger)
+		attachmentRepo := repository.NewTransactionAttachmentRepository(s.db.DB())
+		attachmentService := service.NewTransactionAttachmentService(attachmentRepo, s.cfg.UploadDir, logger)
+		transactionHandler := handler.NewTransactionHandler(transactionService, logger, attachmentService)
 		transactionHandler.RegisterRoutes(apiV1, authMiddleware)
 		transactionHandler.RegisterProjectRoutes(projectRoutes)
 	}

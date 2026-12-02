@@ -18,7 +18,7 @@ INSERT INTO transactions (
     project_id, direction, amount, stage, transaction_date, description, created_by
 )
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING transaction_id, project_id, direction, amount, stage, transaction_date, category_id, vendor_id, termin_id, description, reference, is_refund, is_void, created_by, created_at, updated_at
+RETURNING transaction_id, project_id, direction, amount, stage, transaction_date, category_id, vendor_id, termin_id, description, reference, is_refund, is_void, file_link, created_by, created_at, updated_at
 `
 
 type CreateTransactionParams struct {
@@ -56,6 +56,7 @@ func (q *Queries) CreateTransaction(ctx context.Context, arg CreateTransactionPa
 		&i.Reference,
 		&i.IsRefund,
 		&i.IsVoid,
+		&i.FileLink,
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -76,8 +77,33 @@ func (q *Queries) DeleteTransaction(ctx context.Context, transactionID uuid.UUID
 	return result.RowsAffected()
 }
 
+const deleteTransactionAndGetAttachmentLink = `-- name: DeleteTransactionAndGetAttachmentLink :one
+DELETE FROM transactions
+WHERE transaction_id = $1
+RETURNING file_link
+`
+
+func (q *Queries) DeleteTransactionAndGetAttachmentLink(ctx context.Context, transactionID uuid.UUID) (sql.NullString, error) {
+	row := q.db.QueryRowContext(ctx, deleteTransactionAndGetAttachmentLink, transactionID)
+	var file_link sql.NullString
+	err := row.Scan(&file_link)
+	return file_link, err
+}
+
+const getTransactionAttachmentLink = `-- name: GetTransactionAttachmentLink :one
+SELECT file_link FROM transactions
+WHERE transaction_id = $1
+`
+
+func (q *Queries) GetTransactionAttachmentLink(ctx context.Context, transactionID uuid.UUID) (sql.NullString, error) {
+	row := q.db.QueryRowContext(ctx, getTransactionAttachmentLink, transactionID)
+	var file_link sql.NullString
+	err := row.Scan(&file_link)
+	return file_link, err
+}
+
 const getTransactionById = `-- name: GetTransactionById :one
-SELECT transaction_id, project_id, direction, amount, stage, transaction_date, category_id, vendor_id, termin_id, description, reference, is_refund, is_void, created_by, created_at, updated_at FROM transactions
+SELECT transaction_id, project_id, direction, amount, stage, transaction_date, category_id, vendor_id, termin_id, description, reference, is_refund, is_void, file_link, created_by, created_at, updated_at FROM transactions
 WHERE transaction_id = $1 LIMIT 1
 `
 
@@ -98,6 +124,7 @@ func (q *Queries) GetTransactionById(ctx context.Context, transactionID uuid.UUI
 		&i.Reference,
 		&i.IsRefund,
 		&i.IsVoid,
+		&i.FileLink,
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -106,7 +133,7 @@ func (q *Queries) GetTransactionById(ctx context.Context, transactionID uuid.UUI
 }
 
 const getTransactionByProject = `-- name: GetTransactionByProject :many
-SELECT transaction_id, project_id, direction, amount, stage, transaction_date, category_id, vendor_id, termin_id, description, reference, is_refund, is_void, created_by, created_at, updated_at FROM transactions
+SELECT transaction_id, project_id, direction, amount, stage, transaction_date, category_id, vendor_id, termin_id, description, reference, is_refund, is_void, file_link, created_by, created_at, updated_at FROM transactions
 WHERE project_id = $1
 `
 
@@ -133,6 +160,7 @@ func (q *Queries) GetTransactionByProject(ctx context.Context, projectID int32) 
 			&i.Reference,
 			&i.IsRefund,
 			&i.IsVoid,
+			&i.FileLink,
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -150,6 +178,39 @@ func (q *Queries) GetTransactionByProject(ctx context.Context, projectID int32) 
 	return items, nil
 }
 
+const lockTransactionForAttachmentUpdate = `-- name: LockTransactionForAttachmentUpdate :one
+SELECT file_link FROM transactions
+WHERE transaction_id = $1
+FOR UPDATE
+`
+
+func (q *Queries) LockTransactionForAttachmentUpdate(ctx context.Context, transactionID uuid.UUID) (sql.NullString, error) {
+	row := q.db.QueryRowContext(ctx, lockTransactionForAttachmentUpdate, transactionID)
+	var file_link sql.NullString
+	err := row.Scan(&file_link)
+	return file_link, err
+}
+
+const setTransactionAttachmentLink = `-- name: SetTransactionAttachmentLink :execrows
+UPDATE transactions
+SET file_link = $1::text,
+    updated_at = CURRENT_TIMESTAMP
+WHERE transaction_id = $2
+`
+
+type SetTransactionAttachmentLinkParams struct {
+	FileLink      sql.NullString
+	TransactionID uuid.UUID
+}
+
+func (q *Queries) SetTransactionAttachmentLink(ctx context.Context, arg SetTransactionAttachmentLinkParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setTransactionAttachmentLink, arg.FileLink, arg.TransactionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const updateTransaction = `-- name: UpdateTransaction :one
 UPDATE transactions
 SET direction = COALESCE($1::direction, direction),
@@ -159,7 +220,7 @@ SET direction = COALESCE($1::direction, direction),
     amount = COALESCE($5::bigint, amount),
     updated_at = CURRENT_TIMESTAMP
 WHERE transaction_id = $6
-RETURNING transaction_id, project_id, direction, amount, stage, transaction_date, category_id, vendor_id, termin_id, description, reference, is_refund, is_void, created_by, created_at, updated_at
+RETURNING transaction_id, project_id, direction, amount, stage, transaction_date, category_id, vendor_id, termin_id, description, reference, is_refund, is_void, file_link, created_by, created_at, updated_at
 `
 
 type UpdateTransactionParams struct {
@@ -195,6 +256,7 @@ func (q *Queries) UpdateTransaction(ctx context.Context, arg UpdateTransactionPa
 		&i.Reference,
 		&i.IsRefund,
 		&i.IsVoid,
+		&i.FileLink,
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,

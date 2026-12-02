@@ -15,6 +15,7 @@ import (
 type Config struct {
 	AppEnv             string
 	Port               int
+	UploadDir          string
 	CORSAllowedOrigins []string
 	DB                 DBConfig
 	JWT                JWTConfig
@@ -93,6 +94,7 @@ func Load() (Config, error) {
 	cfg := Config{
 		AppEnv:             getEnv("APP_ENV", "development"),
 		Port:               port,
+		UploadDir:          getEnv("UPLOAD_DIR", "./uploads"),
 		CORSAllowedOrigins: parseCSV(getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:3000")),
 		DB: DBConfig{
 			Host:            os.Getenv("DB_HOST"),

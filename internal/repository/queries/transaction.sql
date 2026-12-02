@@ -27,3 +27,23 @@ RETURNING *;
 -- name: DeleteTransaction :execrows
 DELETE FROM transactions
 WHERE transaction_id = $1;
+
+-- name: GetTransactionAttachmentLink :one
+SELECT file_link FROM transactions
+WHERE transaction_id = $1;
+
+-- name: LockTransactionForAttachmentUpdate :one
+SELECT file_link FROM transactions
+WHERE transaction_id = $1
+FOR UPDATE;
+
+-- name: SetTransactionAttachmentLink :execrows
+UPDATE transactions
+SET file_link = sqlc.narg(file_link)::text,
+    updated_at = CURRENT_TIMESTAMP
+WHERE transaction_id = sqlc.arg(transaction_id);
+
+-- name: DeleteTransactionAndGetAttachmentLink :one
+DELETE FROM transactions
+WHERE transaction_id = $1
+RETURNING file_link;
