@@ -46,11 +46,19 @@ Migrations live in `internal/database/migrations/`. The `make migrate` target ap
 
 ## Deploying to a VPS (Ubuntu + Docker Compose)
 
-The Compose setup runs the API and PostgreSQL together. It persists PostgreSQL in a named Docker volume and uploaded attachments in `UPLOAD_HOST_DIR`. The database is reachable only from the Compose network; the API is published on `PORT` (8080 by default).
+The Compose setup runs the API, PostgreSQL, and Caddy together. Caddy obtains and renews HTTPS certificates for `api.dyvafintrack.my.id` and proxies requests to the API. PostgreSQL is reachable only from the Compose network; the API port is bound to localhost, while Caddy handles public traffic on ports 80 and 443. PostgreSQL data, uploaded attachments, and Caddy certificates/configuration persist in Docker volumes or `UPLOAD_HOST_DIR`.
 
-### Important: IP-only HTTP is for temporary testing
+### Point the domain to your VPS
 
-The API uses bearer JWTs. Direct HTTP access such as `http://YOUR_VPS_IP:8080` is **unencrypted** and can expose credentials, tokens, and financial data in transit. Use this setup only for temporary testing with non-sensitive data. Before production use, point a domain at the VPS and put the API behind HTTPS.
+This setup uses `api.dyvafintrack.my.id` for the backend API, leaving `dyvafintrack.my.id` available for a frontend.
+
+1. In the DNS control panel for your domain, add an **A** record with host/name `api` and value equal to your VPS public IPv4 address. Do not add an AAAA record unless IPv6 is configured on the VPS and allowed through its firewall.
+2. Wait for the record to resolve to the VPS. You can check with `dig +short api.dyvafintrack.my.id` from a machine with `dig` installed.
+3. Allow inbound TCP ports 80 and 443 through both the VPS firewall and your hosting provider's firewall/security group. Caddy needs these ports to obtain and renew its HTTPS certificate. Keep port 8080 closed to the public.
+
+If your DNS provider offers a proxy/CDN toggle, use DNS-only mode for the initial Caddy certificate setup.
+
+If you prefer the API on the root domain instead, change the hostname in `Caddyfile` and point the root (`@`) DNS record at the VPS.
 
 ### Deploy
 
@@ -83,15 +91,17 @@ The API uses bearer JWTs. Direct HTTP access such as `http://YOUR_VPS_IP:8080` i
 
    Edit `.env` and replace `DB_PASSWORD` and `JWT_SECRET` with different, randomly generated values. For example, generate each value with `openssl rand -hex 32` and paste it into the file; do not commit `.env` or share its contents. Keep `UPLOAD_HOST_DIR=/var/lib/dyva-fin-be/uploads`. If a browser frontend is hosted elsewhere, set `CORS_ALLOWED_ORIGINS` to that frontend's exact origin.
 
-4. Allow the API port through the VPS firewall and any provider firewall. Keep the database port closed; it is not published to the host.
+4. Allow SSH and the public web ports through the VPS firewall and any provider firewall. Keep ports 5432 and 8080 closed to the public; the API and database are not directly exposed.
 
    ```sh
    sudo ufw allow OpenSSH
-   sudo ufw allow 8080/tcp
+   sudo ufw allow 80/tcp
+   sudo ufw allow 443/tcp
+   sudo ufw allow 443/udp
    sudo ufw enable
    ```
 
-   If SSH uses a non-standard port or `PORT` differs from 8080, allow the correct port before enabling the firewall.
+   If SSH uses a non-standard port, allow that port before enabling the firewall.
 
 5. Validate the Compose configuration, start PostgreSQL, apply migrations, then build and start the API:
 
@@ -99,19 +109,19 @@ The API uses bearer JWTs. Direct HTTP access such as `http://YOUR_VPS_IP:8080` i
    docker compose config -q
    docker compose up -d postgres
    docker compose --profile tools run --rm migrate
-   docker compose up -d --build app
+   docker compose up -d --build app caddy
    docker compose ps
    ```
 
-   The migration command uses the migration files bundled in the repository. Run it before starting the API on the first deploy and after pulling changes that add migrations.
+   The migration command uses the migration files bundled in the repository. Run it before starting the API on the first deploy and after pulling changes that add migrations. Caddy will request a certificate automatically once DNS resolves correctly and ports 80/443 are reachable.
 
-6. Check the health endpoint locally on the VPS and then from your computer:
+6. Check the API through HTTPS:
 
    ```sh
-   curl http://127.0.0.1:8080/api/v1/health
+   curl https://api.dyvafintrack.my.id/api/v1/health
    ```
 
-   Open `http://YOUR_VPS_IP:8080/api/v1/health` from your computer. A healthy response reports the API and database as up.
+   A healthy response reports the API and database as up. If the frontend is hosted on the root domain, set `CORS_ALLOWED_ORIGINS=https://dyvafintrack.my.id` in `.env`; use the frontend's exact origin (scheme and hostname, without a path or trailing slash).
 
 ### Update and back up
 
@@ -121,7 +131,7 @@ To deploy a code update, SSH into the VPS and run:
 cd /opt/dyva-fin-be
 git pull
 docker compose --profile tools run --rm migrate
-docker compose up -d --build app
+docker compose up -d --build app caddy
 docker compose ps
 ```
 
