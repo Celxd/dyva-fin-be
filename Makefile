@@ -1,7 +1,7 @@
 MODULE = $(shell go list -m)
 VERSION ?= $(shell git describe --tags --always --dirty --match=v* 2> /dev/null || echo "1.0.0")
 COVERAGE_THRESHOLD ?= 70
-DB_URL = postgresql://postgres:password@localhost:5432/dyva_fin_db?sslmode=disable
+DB_URL = postgresql://postgres:password@127.0.0.1:5432/dyva_fin_db?sslmode=disable
 
 MIGRATE := migrate -path internal/database/migrations -database "${DB_URL}"
 
@@ -57,7 +57,7 @@ fmt: ## run "go fmt" on all Go packages
 .PHONY: migrate
 migrate: ## run all new database migrations
 	@echo "Running all new database migrations..."
-	@$(MIGRATE) up
+	docker compose --profile tools run --rm migrate
 
 .PHONY: migrate-down
 migrate-down: ## revert database to the last migration step

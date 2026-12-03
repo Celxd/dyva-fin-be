@@ -31,6 +31,9 @@ services:
   caddy:
     image: caddy:2-alpine
     container_name: dyva-caddy
+    profiles:
+      - prod
+      - dev
     restart: unless-stopped
     ports:
       - "80:80"
