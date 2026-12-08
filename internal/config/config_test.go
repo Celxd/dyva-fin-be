@@ -20,6 +20,9 @@ func TestLoad_SuccessAndDefaults(t *testing.T) {
 	t.Setenv("JWT_ISSUER", "")
 	t.Setenv("JWT_ACCESS_TOKEN_TTL", "")
 	t.Setenv("UPLOAD_DIR", "/tmp/dyva-uploads")
+	for _, key := range []string{"OPENAI_MODEL", "OPENAI_REASONING_EFFORT", "EXTRACTION_MAX_FILE_MB", "EXTRACTION_MAX_PDF_PAGES", "EXTRACTION_AI_TIMEOUT"} {
+		t.Setenv(key, "")
+	}
 
 	cfg, err := Load()
 	if err != nil {
@@ -39,6 +42,30 @@ func TestLoad_SuccessAndDefaults(t *testing.T) {
 	}
 	if cfg.UploadDir != "/tmp/dyva-uploads" {
 		t.Errorf("unexpected upload directory: %q", cfg.UploadDir)
+	}
+	ex := cfg.Extraction
+	if ex.OpenAIModel != "gpt-6-luna" || ex.ReasoningEffort != "low" || ex.MaxFileMB != 20 ||
+		ex.MaxPDFPages != 80 || ex.AITimeout != 180*time.Second {
+		t.Errorf("unexpected extraction defaults: %+v", ex)
+	}
+}
+
+func TestLoad_InvalidExtractionSetting(t *testing.T) {
+	t.Setenv("DB_HOST", "localhost")
+	t.Setenv("DB_DATABASE", "dyva_fin")
+	t.Setenv("DB_USERNAME", "postgres")
+	t.Setenv("DB_PASSWORD", "secret")
+	t.Setenv("JWT_SECRET", "test-secret")
+
+	t.Setenv("EXTRACTION_MAX_PDF_PAGES", "0")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error for EXTRACTION_MAX_PDF_PAGES=0")
+	}
+
+	t.Setenv("EXTRACTION_MAX_PDF_PAGES", "")
+	t.Setenv("EXTRACTION_AI_TIMEOUT", "soon")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error for invalid EXTRACTION_AI_TIMEOUT")
 	}
 }
 

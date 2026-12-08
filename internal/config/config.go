@@ -19,6 +19,26 @@ type Config struct {
 	CORSAllowedOrigins []string
 	DB                 DBConfig
 	JWT                JWTConfig
+	Extraction         ExtractionConfig
+}
+
+// ExtractionConfig holds OpenAI and AI document extraction settings.
+type ExtractionConfig struct {
+	// OpenAIAPIKey is optional: without it the API still runs, but extractions fail with "ai_unavailable".
+	OpenAIAPIKey string
+	OpenAIModel  string
+	// ReasoningEffort is passed to the model ("none", "low", "medium", ...). Copying numbers
+	// from a document needs little reasoning, so "low" keeps it fast and cheap.
+	ReasoningEffort string
+	MaxFileMB       int
+	MaxConcurrent   int
+	// MaxInputChars caps plain-text documents (CSV/TXT).
+	MaxInputChars int
+	// MaxPDFPages caps how many pages a PDF may have, to keep cost per document bounded.
+	MaxPDFPages int
+	// AITimeout is the timeout for a single OpenAI request. Long documents need more time.
+	AITimeout time.Duration
+	DraftTTL  time.Duration
 }
 
 // JWTConfig holds JWT signing and validation settings.
@@ -90,6 +110,10 @@ func Load() (Config, error) {
 	if accessTokenTTL <= 0 {
 		return Config{}, fmt.Errorf("JWT_ACCESS_TOKEN_TTL must be positive, got %s", accessTokenTTL)
 	}
+	extraction, err := loadExtractionConfig()
+	if err != nil {
+		return Config{}, err
+	}
 
 	cfg := Config{
 		AppEnv:             getEnv("APP_ENV", "development"),
@@ -113,6 +137,7 @@ func Load() (Config, error) {
 			Issuer:         getEnv("JWT_ISSUER", "dyva-fin-be"),
 			AccessTokenTTL: accessTokenTTL,
 		},
+		Extraction: extraction,
 	}
 
 	if err := cfg.validate(); err != nil {
@@ -143,6 +168,62 @@ func (c Config) validate() error {
 		return errors.New("missing required environment variables: " + strings.Join(missing, ", "))
 	}
 	return nil
+}
+
+func loadExtractionConfig() (ExtractionConfig, error) {
+	maxFileMB, err := getEnvInt("EXTRACTION_MAX_FILE_MB", 20)
+	if err != nil {
+		return ExtractionConfig{}, fmt.Errorf("invalid EXTRACTION_MAX_FILE_MB: %w", err)
+	}
+	maxConcurrent, err := getEnvInt("EXTRACTION_MAX_CONCURRENT", 2)
+	if err != nil {
+		return ExtractionConfig{}, fmt.Errorf("invalid EXTRACTION_MAX_CONCURRENT: %w", err)
+	}
+	maxInputChars, err := getEnvInt("EXTRACTION_MAX_INPUT_CHARS", 120000)
+	if err != nil {
+		return ExtractionConfig{}, fmt.Errorf("invalid EXTRACTION_MAX_INPUT_CHARS: %w", err)
+	}
+	maxPDFPages, err := getEnvInt("EXTRACTION_MAX_PDF_PAGES", 80)
+	if err != nil {
+		return ExtractionConfig{}, fmt.Errorf("invalid EXTRACTION_MAX_PDF_PAGES: %w", err)
+	}
+	aiTimeout, err := getEnvDuration("EXTRACTION_AI_TIMEOUT", 180*time.Second)
+	if err != nil {
+		return ExtractionConfig{}, fmt.Errorf("invalid EXTRACTION_AI_TIMEOUT: %w", err)
+	}
+	draftTTL, err := getEnvDuration("EXTRACTION_DRAFT_TTL", 24*time.Hour)
+	if err != nil {
+		return ExtractionConfig{}, fmt.Errorf("invalid EXTRACTION_DRAFT_TTL: %w", err)
+	}
+
+	cfg := ExtractionConfig{
+		OpenAIAPIKey:    os.Getenv("OPENAI_API_KEY"),
+		OpenAIModel:     getEnv("OPENAI_MODEL", "gpt-6-luna"),
+		ReasoningEffort: getEnv("OPENAI_REASONING_EFFORT", "low"),
+		MaxFileMB:       maxFileMB,
+		MaxConcurrent:   maxConcurrent,
+		MaxInputChars:   maxInputChars,
+		MaxPDFPages:     maxPDFPages,
+		AITimeout:       aiTimeout,
+		DraftTTL:        draftTTL,
+	}
+	positive := []struct {
+		name  string
+		value int64
+	}{
+		{"EXTRACTION_MAX_FILE_MB", int64(cfg.MaxFileMB)},
+		{"EXTRACTION_MAX_CONCURRENT", int64(cfg.MaxConcurrent)},
+		{"EXTRACTION_MAX_INPUT_CHARS", int64(cfg.MaxInputChars)},
+		{"EXTRACTION_MAX_PDF_PAGES", int64(cfg.MaxPDFPages)},
+		{"EXTRACTION_AI_TIMEOUT", int64(cfg.AITimeout)},
+		{"EXTRACTION_DRAFT_TTL", int64(cfg.DraftTTL)},
+	}
+	for _, p := range positive {
+		if p.value <= 0 {
+			return ExtractionConfig{}, fmt.Errorf("%s must be positive", p.name)
+		}
+	}
+	return cfg, nil
 }
 
 func getEnv(key, fallback string) string {
