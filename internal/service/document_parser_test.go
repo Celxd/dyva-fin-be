@@ -20,11 +20,56 @@ func TestDetectFileTypeAndExtractText(t *testing.T) {
 		}
 	})
 
-	t.Run("binary image masquerading as csv returns ErrUnsupportedMediaType", func(t *testing.T) {
-		pngHeader := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0x00}
-		_, err := DetectFileType("fake.csv", pngHeader)
+	t.Run("binary executable masquerading as csv returns ErrUnsupportedMediaType", func(t *testing.T) {
+		exe := []byte{'M', 'Z', 0x90, 0x00, 0x03, 0x00}
+		_, err := DetectFileType("fake.csv", exe)
 		if !errors.Is(err, domain.ErrUnsupportedMediaType) {
 			t.Fatalf("expected ErrUnsupportedMediaType, got %v", err)
+		}
+	})
+
+	t.Run("photos are detected by content, not extension", func(t *testing.T) {
+		cases := []struct {
+			name string
+			data []byte
+			want detectedFileType
+			mime string
+		}{
+			{"struk.jpg", []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10}, fileTypeJPEG, "image/jpeg"},
+			{"nota.csv", []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0x00}, fileTypePNG, "image/png"},
+			{"kwitansi.webp", []byte("RIFF\x00\x00\x00\x00WEBPVP8 "), fileTypeWEBP, "image/webp"},
+		}
+		for _, c := range cases {
+			ft, err := DetectFileType(c.name, c.data)
+			if err != nil || ft != c.want {
+				t.Fatalf("%s: expected %v, got %v err=%v", c.name, c.want, ft, err)
+			}
+			if !ft.sentAsFile() || ft.mimeType() != c.mime {
+				t.Fatalf("%s: expected to be sent as file with mime %s", c.name, c.mime)
+			}
+		}
+	})
+
+	t.Run("HEIC photos are rejected with a clear message", func(t *testing.T) {
+		heic := []byte("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00")
+		_, err := DetectFileType("IMG_0001.HEIC", heic)
+		if !errors.Is(err, domain.ErrUnsupportedMediaType) || !strings.Contains(err.Error(), "JPG") {
+			t.Fatalf("expected HEIC rejection, got %v", err)
+		}
+	})
+
+	t.Run("PDF is sent as file; office documents are sent as text", func(t *testing.T) {
+		if !fileTypePDF.sentAsFile() || fileTypePDF.mimeType() != "application/pdf" {
+			t.Fatal("PDF should be sent as a file")
+		}
+		if fileTypeDOCX.sentAsFile() || fileTypeXLSX.sentAsFile() || fileTypeCSV.sentAsFile() {
+			t.Fatal("DOCX/XLSX/CSV should be converted to text")
+		}
+	})
+
+	t.Run("CountPDFPages never panics on garbage", func(t *testing.T) {
+		if n := CountPDFPages([]byte("%PDF-1.7 not really a pdf")); n != 0 {
+			t.Fatalf("expected 0 pages for an unparseable PDF, got %d", n)
 		}
 	})
 

@@ -19,6 +19,11 @@ func TestLoad_SuccessAndDefaults(t *testing.T) {
 	t.Setenv("JWT_SECRET", "test-secret")
 	t.Setenv("JWT_ISSUER", "")
 	t.Setenv("JWT_ACCESS_TOKEN_TTL", "")
+	t.Setenv("OPENAI_MODEL", "")
+	t.Setenv("OPENAI_REASONING_EFFORT", "")
+	t.Setenv("EXTRACTION_MAX_FILE_MB", "")
+	t.Setenv("EXTRACTION_MAX_PDF_PAGES", "")
+	t.Setenv("EXTRACTION_AI_TIMEOUT", "")
 
 	cfg, err := Load()
 	if err != nil {
@@ -35,6 +40,24 @@ func TestLoad_SuccessAndDefaults(t *testing.T) {
 	}
 	if cfg.JWT.Secret != "test-secret" || cfg.JWT.Issuer != "dyva-fin-be" || cfg.JWT.AccessTokenTTL != 24*time.Hour {
 		t.Errorf("unexpected JWT defaults: %+v", cfg.JWT)
+	}
+	ex := cfg.Extraction
+	if ex.OpenAIModel != "gpt-6-luna" || ex.ReasoningEffort != "low" || ex.MaxFileMB != 20 ||
+		ex.MaxPDFPages != 80 || ex.AITimeout != 180*time.Second {
+		t.Errorf("unexpected extraction defaults: %+v", ex)
+	}
+}
+
+func TestLoad_InvalidExtractionPages(t *testing.T) {
+	t.Setenv("DB_HOST", "localhost")
+	t.Setenv("DB_DATABASE", "dyva_fin")
+	t.Setenv("DB_USERNAME", "postgres")
+	t.Setenv("DB_PASSWORD", "secret")
+	t.Setenv("JWT_SECRET", "test-secret")
+	t.Setenv("EXTRACTION_MAX_PDF_PAGES", "0")
+
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error for EXTRACTION_MAX_PDF_PAGES=0")
 	}
 }
 

@@ -25,7 +25,40 @@ const (
 	fileTypeDOCX detectedFileType = "docx"
 	fileTypeXLSX detectedFileType = "xlsx"
 	fileTypeCSV  detectedFileType = "csv"
+	fileTypeJPEG detectedFileType = "jpeg"
+	fileTypePNG  detectedFileType = "png"
+	fileTypeWEBP detectedFileType = "webp"
 )
+
+// sentAsFile reports whether the document is sent to the AI as the original file
+// (so scans and photos can be read) instead of being converted to text first.
+func (t detectedFileType) sentAsFile() bool {
+	switch t {
+	case fileTypePDF, fileTypeJPEG, fileTypePNG, fileTypeWEBP:
+		return true
+	}
+	return false
+}
+
+// mimeType returns the MIME type used when sending the file to the AI.
+func (t detectedFileType) mimeType() string {
+	switch t {
+	case fileTypePDF:
+		return "application/pdf"
+	case fileTypeJPEG:
+		return "image/jpeg"
+	case fileTypePNG:
+		return "image/png"
+	case fileTypeWEBP:
+		return "image/webp"
+	case fileTypeDOCX:
+		return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	case fileTypeXLSX:
+		return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	default:
+		return "text/csv"
+	}
+}
 
 // ExtractionParseError carries a structured extraction error code and message.
 type ExtractionParseError struct {
@@ -45,6 +78,23 @@ func DetectFileType(filename string, data []byte) (detectedFileType, error) {
 
 	if bytes.HasPrefix(data, []byte("%PDF-")) {
 		return fileTypePDF, nil
+	}
+
+	// Photos and scans (struk, nota, kwitansi) are read directly by the AI.
+	if bytes.HasPrefix(data, []byte{0xFF, 0xD8, 0xFF}) {
+		return fileTypeJPEG, nil
+	}
+	if bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+		return fileTypePNG, nil
+	}
+	if len(data) >= 12 && bytes.Equal(data[0:4], []byte("RIFF")) && bytes.Equal(data[8:12], []byte("WEBP")) {
+		return fileTypeWEBP, nil
+	}
+	if len(data) >= 12 && bytes.Equal(data[4:8], []byte("ftyp")) {
+		brand := string(data[8:12])
+		if brand == "heic" || brand == "heix" || brand == "mif1" || brand == "heif" {
+			return "", fmt.Errorf("%w: HEIC/HEIF photos are not supported; please upload JPG or PNG", domain.ErrUnsupportedMediaType)
+		}
 	}
 
 	if bytes.HasPrefix(data, []byte("PK\x03\x04")) || bytes.HasPrefix(data, []byte("PK\x05\x06")) {
@@ -71,10 +121,27 @@ func DetectFileType(filename string, data []byte) (detectedFileType, error) {
 		}
 	}
 
-	return "", fmt.Errorf("%w: unsupported file type; accepted formats are text-based PDF, DOCX, XLSX, and CSV", domain.ErrUnsupportedMediaType)
+	return "", fmt.Errorf("%w: unsupported file type; accepted formats are PDF (including scans), JPG, PNG, WEBP, DOCX, XLSX, and CSV", domain.ErrUnsupportedMediaType)
+}
+
+// CountPDFPages returns the number of pages in a PDF, or 0 if the PDF cannot be parsed
+// locally (the AI may still be able to read it, so this is not treated as an error).
+func CountPDFPages(data []byte) (pages int) {
+	// The PDF library can panic on malformed files; never let that crash the server.
+	defer func() {
+		if recover() != nil {
+			pages = 0
+		}
+	}()
+	reader, err := pdf.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return 0
+	}
+	return reader.NumPage()
 }
 
 // ExtractTextFromDocument extracts plain text from PDF, DOCX, XLSX, or CSV bytes and enforces maxChars.
+// PDFs and images are normally sent to the AI as files; PDF text extraction is kept for completeness.
 func ExtractTextFromDocument(fileType detectedFileType, data []byte, maxChars int) (string, error) {
 	var text string
 	var err error

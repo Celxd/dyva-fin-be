@@ -31,12 +31,19 @@ type BudgetThresholdConfig struct {
 
 // ExtractionConfig holds OpenAI and document extraction settings.
 type ExtractionConfig struct {
-	OpenAIAPIKey  string
-	OpenAIModel   string
-	MaxFileMB     int
-	MaxConcurrent int
-	MaxInputChars int
-	DraftTTL      time.Duration
+	OpenAIAPIKey string
+	OpenAIModel  string
+	// ReasoningEffort is passed to the model ("none", "low", "medium", ...). Copying numbers
+	// from a document needs little reasoning, so "low" keeps it fast and cheap.
+	ReasoningEffort string
+	MaxFileMB       int
+	MaxConcurrent   int
+	MaxInputChars   int
+	// MaxPDFPages caps how many pages a PDF may have, to keep cost per document bounded.
+	MaxPDFPages int
+	// AITimeout is the timeout for a single OpenAI request. Long documents need more time.
+	AITimeout time.Duration
+	DraftTTL  time.Duration
 }
 
 // JWTConfig holds JWT signing and validation settings.
@@ -122,7 +129,7 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("invalid BUDGET_THRESHOLD_MELEBIHI: %w", err)
 	}
 
-	maxFileMB, err := getEnvInt("EXTRACTION_MAX_FILE_MB", 10)
+	maxFileMB, err := getEnvInt("EXTRACTION_MAX_FILE_MB", 20)
 	if err != nil {
 		return Config{}, fmt.Errorf("invalid EXTRACTION_MAX_FILE_MB: %w", err)
 	}
@@ -137,6 +144,14 @@ func Load() (Config, error) {
 	draftTTL, err := getEnvDuration("EXTRACTION_DRAFT_TTL", 24*time.Hour)
 	if err != nil {
 		return Config{}, fmt.Errorf("invalid EXTRACTION_DRAFT_TTL: %w", err)
+	}
+	maxPDFPages, err := getEnvInt("EXTRACTION_MAX_PDF_PAGES", 80)
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid EXTRACTION_MAX_PDF_PAGES: %w", err)
+	}
+	aiTimeout, err := getEnvDuration("EXTRACTION_AI_TIMEOUT", 180*time.Second)
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid EXTRACTION_AI_TIMEOUT: %w", err)
 	}
 
 	cfg := Config{
@@ -166,12 +181,15 @@ func Load() (Config, error) {
 			Melebihi: int64(melebihi),
 		},
 		Extraction: ExtractionConfig{
-			OpenAIAPIKey:  os.Getenv("OPENAI_API_KEY"),
-			OpenAIModel:   getEnv("OPENAI_MODEL", "gpt-4o-mini"),
-			MaxFileMB:     maxFileMB,
-			MaxConcurrent: maxConcurrent,
-			MaxInputChars: maxInputChars,
-			DraftTTL:      draftTTL,
+			OpenAIAPIKey:    os.Getenv("OPENAI_API_KEY"),
+			OpenAIModel:     getEnv("OPENAI_MODEL", "gpt-6-luna"),
+			ReasoningEffort: getEnv("OPENAI_REASONING_EFFORT", "low"),
+			MaxFileMB:       maxFileMB,
+			MaxConcurrent:   maxConcurrent,
+			MaxInputChars:   maxInputChars,
+			MaxPDFPages:     maxPDFPages,
+			AITimeout:       aiTimeout,
+			DraftTTL:        draftTTL,
 		},
 	}
 
@@ -216,6 +234,12 @@ func (c Config) validate() error {
 	}
 	if c.Extraction.DraftTTL <= 0 {
 		return fmt.Errorf("EXTRACTION_DRAFT_TTL must be positive, got %s", c.Extraction.DraftTTL)
+	}
+	if c.Extraction.MaxPDFPages <= 0 {
+		return fmt.Errorf("EXTRACTION_MAX_PDF_PAGES must be positive, got %d", c.Extraction.MaxPDFPages)
+	}
+	if c.Extraction.AITimeout <= 0 {
+		return fmt.Errorf("EXTRACTION_AI_TIMEOUT must be positive, got %s", c.Extraction.AITimeout)
 	}
 	return nil
 }

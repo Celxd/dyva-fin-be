@@ -20,14 +20,14 @@ import (
 )
 
 type mockExtractionService struct {
-	startFn   func(ctx context.Context, projectID, userID uuid.UUID, filename string, fileBytes []byte) (domain.ExtractionDraft, error)
+	startFn   func(ctx context.Context, kind domain.ExtractionKind, projectID, userID uuid.UUID, filename string, fileBytes []byte) (domain.ExtractionDraft, error)
 	getFn     func(ctx context.Context, extractionID, userID uuid.UUID) (domain.ExtractionDraft, error)
 	confirmFn func(ctx context.Context, extractionID, userID uuid.UUID, lines []domain.BudgetLineInput) (domain.ProjectUsage, error)
 	deleteFn  func(ctx context.Context, extractionID, userID uuid.UUID) error
 }
 
-func (m *mockExtractionService) StartExtraction(ctx context.Context, projectID, userID uuid.UUID, filename string, fileBytes []byte) (domain.ExtractionDraft, error) {
-	return m.startFn(ctx, projectID, userID, filename, fileBytes)
+func (m *mockExtractionService) StartExtraction(ctx context.Context, kind domain.ExtractionKind, projectID, userID uuid.UUID, filename string, fileBytes []byte) (domain.ExtractionDraft, error) {
+	return m.startFn(ctx, kind, projectID, userID, filename, fileBytes)
 }
 func (m *mockExtractionService) GetExtraction(ctx context.Context, extractionID, userID uuid.UUID) (domain.ExtractionDraft, error) {
 	return m.getFn(ctx, extractionID, userID)
@@ -78,11 +78,14 @@ func TestExtractionHandler_Endpoints(t *testing.T) {
 	catID := uuid.New()
 
 	svc := &mockExtractionService{
-		startFn: func(ctx context.Context, pID, uID uuid.UUID, filename string, fileBytes []byte) (domain.ExtractionDraft, error) {
+		startFn: func(ctx context.Context, kind domain.ExtractionKind, pID, uID uuid.UUID, filename string, fileBytes []byte) (domain.ExtractionDraft, error) {
 			if filename == "bad.exe" {
 				return domain.ExtractionDraft{}, domain.ErrUnsupportedMediaType
 			}
-			return domain.ExtractionDraft{ExtractionID: extID, ProjectID: pID, Status: domain.ExtractionStatusProcessing}, nil
+			if filename == "struk.jpg" && kind != domain.ExtractionKindExpense {
+				return domain.ExtractionDraft{}, fmt.Errorf("expected expense kind, got %q", kind)
+			}
+			return domain.ExtractionDraft{ExtractionID: extID, ProjectID: pID, Kind: kind, Status: domain.ExtractionStatusProcessing}, nil
 		},
 		getFn: func(ctx context.Context, id, uID uuid.UUID) (domain.ExtractionDraft, error) {
 			return domain.ExtractionDraft{ExtractionID: id, Status: domain.ExtractionStatusDone}, nil
@@ -114,6 +117,26 @@ func TestExtractionHandler_Endpoints(t *testing.T) {
 	r.ServeHTTP(rr, req)
 	if rr.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d: %s", rr.Code, rr.Body.String())
+	}
+
+	// Expense upload -> 202 with kind "expense"
+	body, ctype = makeMultipartUpload(t, "file", "struk.jpg", []byte{0xFF, 0xD8, 0xFF})
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/projects/"+projID.String()+"/expense-extractions", body)
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", ctype)
+	rr = httptest.NewRecorder()
+	r.ServeHTTP(rr, req)
+	if rr.Code != http.StatusAccepted || !bytes.Contains(rr.Body.Bytes(), []byte(`"kind":"expense"`)) {
+		t.Fatalf("expected 202 with kind expense, got %d: %s", rr.Code, rr.Body.String())
+	}
+
+	// Generic /extractions/:id route -> 200
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/extractions/"+extID.String(), nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rr = httptest.NewRecorder()
+	r.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200 on GET /extractions/:id, got %d", rr.Code)
 	}
 
 	// Upload wrong media type -> 415

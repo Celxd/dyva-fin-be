@@ -100,7 +100,7 @@ func (s *Server) RegisterRoutes() http.Handler {
 		budgetHandler.RegisterRoutes(apiV1, authMiddleware)
 
 		draftStore := repository.NewInMemoryDraftStore(s.cfg.Extraction.DraftTTL)
-		openAIClient := service.NewOpenAIExtractionClient(s.cfg.Extraction.OpenAIAPIKey, s.cfg.Extraction.OpenAIModel, logger)
+		openAIClient := service.NewOpenAIExtractionClient(s.cfg.Extraction, logger)
 		extractionService := service.NewExtractionService(projectRepo, masterDataRepo, budgetService, draftStore, openAIClient, s.cfg.Extraction, logger)
 		extractionHandler := handler.NewExtractionHandler(extractionService, s.cfg.Extraction.MaxFileMB, logger)
 		extractionHandler.RegisterRoutes(apiV1, authMiddleware)

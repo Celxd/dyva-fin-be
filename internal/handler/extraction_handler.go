@@ -23,7 +23,7 @@ type confirmExtractionRequest struct {
 	Lines []confirmExtractionLineRequest `json:"lines" binding:"required,min=1,dive"`
 }
 
-// ExtractionHandler handles HTTP endpoints for budget document extraction.
+// ExtractionHandler handles HTTP endpoints for AI document extraction (budget and expense).
 type ExtractionHandler struct {
 	service   domain.ExtractionService
 	maxFileMB int
@@ -45,22 +45,41 @@ func NewExtractionHandler(service domain.ExtractionService, maxFileMB int, logge
 	}
 }
 
-// RegisterRoutes registers budget extraction endpoints on the given router group.
+// RegisterRoutes registers extraction endpoints on the given router group.
+//
+//	POST   /projects/:id/budget-extractions   read planned costs (RAB) from any document
+//	POST   /projects/:id/expense-extractions  read actual spending (struk, nota, ...) from any document
+//	GET    /extractions/:id                   poll status and result (both kinds)
+//	POST   /extractions/:id/confirm           save a budget extraction
+//	DELETE /extractions/:id                   discard a draft
+//
+// /budget-extractions/:id is kept as an alias of /extractions/:id for backward compatibility.
 func (h *ExtractionHandler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.HandlerFunc) {
 	projects := rg.Group("/projects", authMiddleware)
 	{
 		projects.POST("/:id/budget-extractions", h.Upload)
+		projects.POST("/:id/expense-extractions", h.UploadExpense)
 	}
 
-	extractions := rg.Group("/budget-extractions", authMiddleware)
-	{
+	for _, prefix := range []string{"/extractions", "/budget-extractions"} {
+		extractions := rg.Group(prefix, authMiddleware)
 		extractions.GET("/:id", h.Get)
 		extractions.POST("/:id/confirm", h.Confirm)
 		extractions.DELETE("/:id", h.Delete)
 	}
 }
 
+// Upload starts a budget (planned cost) extraction.
 func (h *ExtractionHandler) Upload(c *gin.Context) {
+	h.upload(c, domain.ExtractionKindBudget)
+}
+
+// UploadExpense starts an expense (actual spending) extraction.
+func (h *ExtractionHandler) UploadExpense(c *gin.Context) {
+	h.upload(c, domain.ExtractionKindExpense)
+}
+
+func (h *ExtractionHandler) upload(c *gin.Context, kind domain.ExtractionKind) {
 	userID, ok := middleware.UserIDFromContext(c)
 	if !ok {
 		apierror.Unauthorized(c, "Invalid access token.")
@@ -107,14 +126,15 @@ func (h *ExtractionHandler) Upload(c *gin.Context) {
 		return
 	}
 
-	draft, err := h.service.StartExtraction(c.Request.Context(), projectID, userID, fileHeader.Filename, fileBytes)
+	draft, err := h.service.StartExtraction(c.Request.Context(), kind, projectID, userID, fileHeader.Filename, fileBytes)
 	if err != nil {
-		h.handleError(c, err, "Project not found.", "failed to start budget extraction")
+		h.handleError(c, err, "Project not found.", "failed to start extraction")
 		return
 	}
 
 	c.JSON(http.StatusAccepted, gin.H{
 		"extraction_id": draft.ExtractionID,
+		"kind":          draft.Kind,
 		"status":        draft.Status,
 	})
 }
