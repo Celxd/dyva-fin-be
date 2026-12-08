@@ -88,6 +88,14 @@ func (s *Server) RegisterRoutes() http.Handler {
 		transactionHandler := handler.NewTransactionHandler(transactionService, logger, attachmentService)
 		transactionHandler.RegisterRoutes(apiV1, authMiddleware)
 		transactionHandler.RegisterProjectRoutes(projectRoutes)
+
+		// AI document extraction: confirmed lines are saved as transactions.
+		draftStore := repository.NewInMemoryDraftStore(s.cfg.Extraction.DraftTTL)
+		openAIClient := service.NewOpenAIExtractionClient(s.cfg.Extraction, logger)
+		extractionService := service.NewExtractionService(projectRepo, transactionService, draftStore, openAIClient, s.cfg.Extraction, logger)
+		extractionHandler := handler.NewExtractionHandler(extractionService, s.cfg.Extraction.MaxFileMB, logger)
+		extractionHandler.RegisterRoutes(apiV1, authMiddleware)
+		extractionHandler.RegisterProjectRoutes(projectRoutes)
 	}
 
 	return r

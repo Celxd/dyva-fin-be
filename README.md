@@ -190,4 +190,20 @@ Attachments accept PDF, JPG, PNG, DOCX, and XLSX. The API enforces a maximum fil
 
 Docker Compose mounts `UPLOAD_HOST_DIR` (default `./uploads`) at `/data/uploads`. For deployment, set `UPLOAD_HOST_DIR` to a persistent host directory such as `/var/app-data/uploads`, ensure the backend container can write to it, and include that directory alongside the PostgreSQL dump in backups. Do not expose the upload directory through a static web server; file access must go through the authenticated API. Because filesystem and database commits cannot be atomic, periodically reconcile old files against `transactions.file_link` and remove only unreferenced files older than an appropriate grace period.
 
+## AI Document Extraction
+
+Reads money lines from **any document that contains a budget or spending section** (RAB, proposal, LPJ, laporan, kontrak, invoice, struk, nota, kwitansi) using OpenAI (`gpt-6-luna` by default). The AI first locates the relevant tables, skips narrative and income sections, and avoids double counting summary + detail tables. A person reviews the result, then confirms it: **budget lines become `planned` transactions and expense lines become `realized` transactions** (direction `out`).
+
+Accepted files: PDF (including scans), JPG, PNG, WEBP, DOCX, XLSX, CSV, TXT. Files are sent to the AI as-is, so no document-parsing libraries are needed. HEIC photos are rejected (convert to JPG). Set `OPENAI_API_KEY` in `.env` (see `.env.example`); never commit the key.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/projects/:id/budget-extractions` | Upload a document (`multipart/form-data`, field `file`) to read **planned costs**. Returns `202` with `extraction_id`. |
+| POST | `/projects/:id/expense-extractions` | Same, but reads **actual spending**. |
+| GET | `/extractions/:id` | Poll every 2-3 s until `status` is `done` or `failed`. |
+| POST | `/extractions/:id/confirm` | Save reviewed lines as transactions: `{"date":"2026-11-30","lines":[{"description":"Sewa venue","amount":15000000,"date":"2026-12-01"}]}`. `date` fields are optional (line date → request date → document date → today). Returns `201` with `transactions`. |
+| DELETE | `/extractions/:id` | Discard a draft. |
+
+A finished extraction (`status: "done"`) contains `lines` (`description`, `source_text`, `section`, `line_type` = `item`/`discount`/`tax`/`fee`, `qty`, `unit`, `unit_price`, `amount`), `sum_of_lines`, `document_total`, `document_date`, `source_sections`, `unreadable_lines`, and `problems`: checks done in code (lines not adding up to the document total, qty × unit price mismatches, unreadable lines, nothing found), with messages in Indonesian for end users. Discount lines are negative; merge them into the item amounts before confirming, because transactions need a positive amount. On failure, `status` is `failed` with `error_code` (`no_text_extracted`, `unsupported_content`, `ai_unavailable`, `ai_invalid_output`, `timeout`) and `message`. Drafts are kept in memory for 24 hours and are lost on restart.
+
 Route registration is implemented in `routes.go`.
