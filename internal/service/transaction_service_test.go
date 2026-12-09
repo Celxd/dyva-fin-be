@@ -12,7 +12,7 @@ import (
 
 type mockTransactionRepo struct {
 	getByIDFunc      func(ctx context.Context, id uuid.UUID) (domain.Transaction, error)
-	getByProjectFunc func(ctx context.Context, projectID int32) ([]domain.Transaction, error)
+	getByProjectFunc func(ctx context.Context, projectID int32, limit, offset int) ([]domain.Transaction, int, error)
 	createFunc       func(ctx context.Context, input domain.CreateTransactionInput) (domain.Transaction, error)
 	updateFunc       func(ctx context.Context, id uuid.UUID, input domain.UpdateTransactionInput) (domain.Transaction, error)
 	deleteFunc       func(ctx context.Context, id uuid.UUID) error
@@ -22,8 +22,8 @@ func (m *mockTransactionRepo) GetByID(ctx context.Context, id uuid.UUID) (domain
 	return m.getByIDFunc(ctx, id)
 }
 
-func (m *mockTransactionRepo) GetByProject(ctx context.Context, projectID int32) ([]domain.Transaction, error) {
-	return m.getByProjectFunc(ctx, projectID)
+func (m *mockTransactionRepo) GetByProject(ctx context.Context, projectID int32, limit, offset int) ([]domain.Transaction, int, error) {
+	return m.getByProjectFunc(ctx, projectID, limit, offset)
 }
 
 func (m *mockTransactionRepo) Create(ctx context.Context, input domain.CreateTransactionInput) (domain.Transaction, error) {
@@ -81,25 +81,27 @@ func TestTransactionService_GetTransactionDetail_PassesRepositoryError(t *testin
 
 func TestTransactionService_GetTransactionByProject(t *testing.T) {
 	projectID := int32(17)
+	limit, offset := 10, 20
+	total := 25
 	expected := []domain.Transaction{
 		{TransactionID: uuid.New(), ProjectID: projectID, Amount: 1000},
 		{TransactionID: uuid.New(), ProjectID: projectID, Amount: 2000},
 	}
 	repo := &mockTransactionRepo{
-		getByProjectFunc: func(ctx context.Context, id int32) ([]domain.Transaction, error) {
-			if id != projectID {
-				t.Fatalf("expected project ID %d, got %d", projectID, id)
+		getByProjectFunc: func(ctx context.Context, id int32, actualLimit, actualOffset int) ([]domain.Transaction, int, error) {
+			if id != projectID || actualLimit != limit || actualOffset != offset {
+				t.Fatalf("unexpected project pagination arguments: id=%d limit=%d offset=%d", id, actualLimit, actualOffset)
 			}
-			return expected, nil
+			return expected, total, nil
 		},
 	}
 
 	svc := NewTransactionService(repo)
-	actual, err := svc.GetTransactionByProject(context.Background(), projectID)
+	actual, actualTotal, err := svc.GetTransactionByProject(context.Background(), projectID, limit, offset)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
-	if len(actual) != len(expected) {
+	if actualTotal != total || len(actual) != len(expected) {
 		t.Fatalf("expected %d transactions, got %d", len(expected), len(actual))
 	}
 	for i := range expected {
@@ -112,13 +114,13 @@ func TestTransactionService_GetTransactionByProject(t *testing.T) {
 func TestTransactionService_GetTransactionByProject_PassesRepositoryError(t *testing.T) {
 	repoErr := errors.New("database unavailable")
 	repo := &mockTransactionRepo{
-		getByProjectFunc: func(ctx context.Context, projectID int32) ([]domain.Transaction, error) {
-			return nil, repoErr
+		getByProjectFunc: func(ctx context.Context, projectID int32, limit, offset int) ([]domain.Transaction, int, error) {
+			return nil, 0, repoErr
 		},
 	}
 
 	svc := NewTransactionService(repo)
-	_, err := svc.GetTransactionByProject(context.Background(), 17)
+	_, _, err := svc.GetTransactionByProject(context.Background(), 17, 20, 0)
 	if !errors.Is(err, repoErr) {
 		t.Fatalf("expected repository error, got %v", err)
 	}

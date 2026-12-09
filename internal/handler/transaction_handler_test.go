@@ -23,7 +23,7 @@ import (
 
 type mockTransactionService struct {
 	getTransactionDetailFunc    func(ctx context.Context, id uuid.UUID) (domain.Transaction, error)
-	getTransactionByProjectFunc func(ctx context.Context, projectID int32) ([]domain.Transaction, error)
+	getTransactionByProjectFunc func(ctx context.Context, projectID int32, limit, offset int) ([]domain.Transaction, int, error)
 	createTransactionFunc       func(ctx context.Context, input domain.CreateTransactionInput) (domain.Transaction, error)
 	updateTransactionFunc       func(ctx context.Context, id uuid.UUID, input domain.UpdateTransactionInput) (domain.Transaction, error)
 	deleteTransactionFunc       func(ctx context.Context, id uuid.UUID) error
@@ -33,8 +33,8 @@ func (m *mockTransactionService) GetTransactionDetail(ctx context.Context, id uu
 	return m.getTransactionDetailFunc(ctx, id)
 }
 
-func (m *mockTransactionService) GetTransactionByProject(ctx context.Context, projectID int32) ([]domain.Transaction, error) {
-	return m.getTransactionByProjectFunc(ctx, projectID)
+func (m *mockTransactionService) GetTransactionByProject(ctx context.Context, projectID int32, limit, offset int) ([]domain.Transaction, int, error) {
+	return m.getTransactionByProjectFunc(ctx, projectID, limit, offset)
 }
 
 func (m *mockTransactionService) CreateTransaction(ctx context.Context, input domain.CreateTransactionInput) (domain.Transaction, error) {
@@ -208,17 +208,18 @@ func TestTransactionHandler_GetTransactionByProject_Success(t *testing.T) {
 		{TransactionID: uuid.New(), ProjectID: projectID, TransactionDate: transactionDate, Amount: 2500},
 		{TransactionID: uuid.New(), ProjectID: projectID, TransactionDate: transactionDate, Amount: 1200},
 	}
+	total := 8
 	svc := &mockTransactionService{
-		getTransactionByProjectFunc: func(ctx context.Context, id int32) ([]domain.Transaction, error) {
-			if id != projectID {
-				t.Fatalf("expected project ID %d, got %d", projectID, id)
+		getTransactionByProjectFunc: func(ctx context.Context, id int32, limit, offset int) ([]domain.Transaction, int, error) {
+			if id != projectID || limit != 1 || offset != 1 {
+				t.Fatalf("unexpected project pagination arguments: id=%d limit=%d offset=%d", id, limit, offset)
 			}
-			return expected, nil
+			return expected[1:], total, nil
 		},
 	}
 
 	router, token := setupTransactionTestRouter(t, svc)
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/23/transactions", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/23/transactions?page=2&limit=1", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, req)
@@ -226,26 +227,27 @@ func TestTransactionHandler_GetTransactionByProject_Success(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("expected status 200, got %d: %s", rr.Code, rr.Body.String())
 	}
-	var actual []domain.Transaction
+	var actual PaginatedResponse[domain.Transaction]
 	if err := json.Unmarshal(rr.Body.Bytes(), &actual); err != nil {
 		t.Fatalf("failed to decode transactions: %v", err)
 	}
-	if len(actual) != len(expected) {
-		t.Fatalf("expected %d transactions, got %d", len(expected), len(actual))
+	if actual.Page != 2 || actual.Limit != 1 || actual.Total != total || len(actual.Items) != 1 {
+		t.Fatalf("unexpected paginated transaction response: %+v", actual)
 	}
-	for i := range expected {
-		if actual[i].TransactionID != expected[i].TransactionID ||
-			actual[i].ProjectID != expected[i].ProjectID ||
-			actual[i].Amount != expected[i].Amount {
-			t.Errorf("unexpected transaction at index %d: %+v", i, actual[i])
-		}
+	if actual.Items[0].TransactionID != expected[1].TransactionID ||
+		actual.Items[0].ProjectID != expected[1].ProjectID ||
+		actual.Items[0].Amount != expected[1].Amount {
+		t.Errorf("unexpected transaction item: %+v", actual.Items[0])
 	}
 }
 
 func TestTransactionHandler_GetTransactionByProject_Empty(t *testing.T) {
 	svc := &mockTransactionService{
-		getTransactionByProjectFunc: func(ctx context.Context, projectID int32) ([]domain.Transaction, error) {
-			return []domain.Transaction{}, nil
+		getTransactionByProjectFunc: func(ctx context.Context, projectID int32, limit, offset int) ([]domain.Transaction, int, error) {
+			if limit != 20 || offset != 0 {
+				t.Fatalf("expected default pagination, got limit=%d offset=%d", limit, offset)
+			}
+			return []domain.Transaction{}, 0, nil
 		},
 	}
 
@@ -258,12 +260,29 @@ func TestTransactionHandler_GetTransactionByProject_Empty(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("expected status 200, got %d: %s", rr.Code, rr.Body.String())
 	}
-	var actual []domain.Transaction
+	var actual PaginatedResponse[domain.Transaction]
 	if err := json.Unmarshal(rr.Body.Bytes(), &actual); err != nil {
 		t.Fatalf("failed to decode transactions: %v", err)
 	}
-	if actual == nil || len(actual) != 0 {
-		t.Fatalf("expected an empty array, got %#v", actual)
+	if actual.Items == nil || len(actual.Items) != 0 || actual.Total != 0 ||
+		actual.Page != 1 || actual.Limit != 20 {
+		t.Fatalf("expected an empty first page, got %+v", actual)
+	}
+}
+
+func TestTransactionHandler_GetTransactionByProject_InvalidPagination(t *testing.T) {
+	for _, query := range []string{"page=0", "limit=101"} {
+		t.Run(query, func(t *testing.T) {
+			router, token := setupTransactionTestRouter(t, &mockTransactionService{})
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/23/transactions?"+query, nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			rr := httptest.NewRecorder()
+			router.ServeHTTP(rr, req)
+
+			if rr.Code != http.StatusBadRequest {
+				t.Fatalf("expected status 400, got %d: %s", rr.Code, rr.Body.String())
+			}
+		})
 	}
 }
 
@@ -288,8 +307,8 @@ func TestTransactionHandler_GetTransactionByProject_InvalidProjectID(t *testing.
 
 func TestTransactionHandler_GetTransactionByProject_NotFound(t *testing.T) {
 	svc := &mockTransactionService{
-		getTransactionByProjectFunc: func(ctx context.Context, projectID int32) ([]domain.Transaction, error) {
-			return nil, domain.ErrNotFound
+		getTransactionByProjectFunc: func(ctx context.Context, projectID int32, limit, offset int) ([]domain.Transaction, int, error) {
+			return nil, 0, domain.ErrNotFound
 		},
 	}
 
@@ -313,8 +332,8 @@ func TestTransactionHandler_GetTransactionByProject_NotFound(t *testing.T) {
 
 func TestTransactionHandler_GetTransactionByProject_InternalError(t *testing.T) {
 	svc := &mockTransactionService{
-		getTransactionByProjectFunc: func(ctx context.Context, projectID int32) ([]domain.Transaction, error) {
-			return nil, errors.New("database unavailable")
+		getTransactionByProjectFunc: func(ctx context.Context, projectID int32, limit, offset int) ([]domain.Transaction, int, error) {
+			return nil, 0, errors.New("database unavailable")
 		},
 	}
 

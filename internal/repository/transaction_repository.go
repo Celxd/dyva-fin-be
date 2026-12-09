@@ -130,10 +130,19 @@ func transactionFromSQL(row sqlc.Transaction) domain.Transaction {
 	}
 }
 
-func (r *transactionRepository) GetByProject(ctx context.Context, projectID int32) ([]domain.Transaction, error) {
-	rows, err := r.queries.GetTransactionByProject(ctx, projectID)
+func (r *transactionRepository) GetByProject(ctx context.Context, projectID int32, limit, offset int) ([]domain.Transaction, int, error) {
+	total, err := r.queries.CountTransactionsByProject(ctx, projectID)
 	if err != nil {
-		return nil, fmt.Errorf("get transaction by project: %w", err)
+		return nil, 0, fmt.Errorf("count transactions by project: %w", err)
+	}
+
+	rows, err := r.queries.GetTransactionByProject(ctx, sqlc.GetTransactionByProjectParams{
+		ProjectID:  projectID,
+		PageLimit:  int64(limit),
+		PageOffset: int64(offset),
+	})
+	if err != nil {
+		return nil, 0, fmt.Errorf("get transaction by project: %w", err)
 	}
 
 	transactions := make([]domain.Transaction, 0, len(rows))
@@ -141,7 +150,7 @@ func (r *transactionRepository) GetByProject(ctx context.Context, projectID int3
 		transactions = append(transactions, transactionFromSQL(row))
 	}
 
-	return transactions, nil
+	return transactions, int(total), nil
 }
 
 func nullStringToString(value sql.NullString) *string {

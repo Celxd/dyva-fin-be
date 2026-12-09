@@ -182,7 +182,7 @@ Copy the upload directory into the same backup set. `docker compose down` preser
 | PUT | `/transaction/:id/file` | Uploads or replaces the transaction's one supporting file (`multipart/form-data`, field `file`; maximum 10,000,000 bytes). |
 | GET | `/transaction/:id/file` | Views a PDF/image inline or downloads an Office document. |
 | DELETE | `/transaction/:id/file` | Deletes the transaction's supporting file. |
-| GET | `/projects/:id/transactions` | Lists transactions belonging to a project. |
+| GET | `/projects/:id/transactions` | Lists project transactions with `page` (minimum 1) and `limit` (1-100) query parameters (defaults: page 1, limit 20). Returns `items`, `page`, `limit`, and `total`. |
 
 Transaction responses include `has_file` so clients can show attachment actions without exposing the server-side storage key.
 

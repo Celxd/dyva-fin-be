@@ -21,8 +21,8 @@ func (s *transactionService) GetTransactionDetail(ctx context.Context, id uuid.U
 	return s.repo.GetByID(ctx, id)
 }
 
-func (s *transactionService) GetTransactionByProject(ctx context.Context, projectID int32) ([]domain.Transaction, error) {
-	return s.repo.GetByProject(ctx, projectID)
+func (s *transactionService) GetTransactionByProject(ctx context.Context, projectID int32, limit, offset int) ([]domain.Transaction, int, error) {
+	return s.repo.GetByProject(ctx, projectID, limit, offset)
 }
 
 func (s *transactionService) CreateTransaction(ctx context.Context, input domain.CreateTransactionInput) (domain.Transaction, error) {

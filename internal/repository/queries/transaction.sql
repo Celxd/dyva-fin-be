@@ -4,6 +4,13 @@ WHERE transaction_id = $1 LIMIT 1;
 
 -- name: GetTransactionByProject :many
 SELECT * FROM transactions
+WHERE project_id = $1
+ORDER BY transaction_date DESC, created_at DESC, transaction_id DESC
+LIMIT sqlc.arg(page_limit)::bigint OFFSET sqlc.arg(page_offset)::bigint;
+
+-- name: CountTransactionsByProject :one
+SELECT COUNT(*)::bigint
+FROM transactions
 WHERE project_id = $1;
 
 -- name: CreateTransaction :one

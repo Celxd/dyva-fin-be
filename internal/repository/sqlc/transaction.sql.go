@@ -13,6 +13,19 @@ import (
 	"github.com/google/uuid"
 )
 
+const countTransactionsByProject = `-- name: CountTransactionsByProject :one
+SELECT COUNT(*)::bigint
+FROM transactions
+WHERE project_id = $1
+`
+
+func (q *Queries) CountTransactionsByProject(ctx context.Context, projectID int32) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countTransactionsByProject, projectID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createTransaction = `-- name: CreateTransaction :one
 INSERT INTO transactions (
     project_id, direction, amount, stage, transaction_date, description, created_by
@@ -135,10 +148,18 @@ func (q *Queries) GetTransactionById(ctx context.Context, transactionID uuid.UUI
 const getTransactionByProject = `-- name: GetTransactionByProject :many
 SELECT transaction_id, project_id, direction, amount, stage, transaction_date, category_id, vendor_id, termin_id, description, reference, is_refund, is_void, file_link, created_by, created_at, updated_at FROM transactions
 WHERE project_id = $1
+ORDER BY transaction_date DESC, created_at DESC, transaction_id DESC
+LIMIT $3::bigint OFFSET $2::bigint
 `
 
-func (q *Queries) GetTransactionByProject(ctx context.Context, projectID int32) ([]Transaction, error) {
-	rows, err := q.db.QueryContext(ctx, getTransactionByProject, projectID)
+type GetTransactionByProjectParams struct {
+	ProjectID  int32
+	PageOffset int64
+	PageLimit  int64
+}
+
+func (q *Queries) GetTransactionByProject(ctx context.Context, arg GetTransactionByProjectParams) ([]Transaction, error) {
+	rows, err := q.db.QueryContext(ctx, getTransactionByProject, arg.ProjectID, arg.PageOffset, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}

@@ -47,8 +47,8 @@ type extTransactionService struct {
 func (m *extTransactionService) GetTransactionDetail(ctx context.Context, id uuid.UUID) (domain.Transaction, error) {
 	return domain.Transaction{}, nil
 }
-func (m *extTransactionService) GetTransactionByProject(ctx context.Context, projectID int32) ([]domain.Transaction, error) {
-	return nil, nil
+func (m *extTransactionService) GetTransactionByProject(ctx context.Context, projectID int32, limit, offset int) ([]domain.Transaction, int, error) {
+	return nil, 0, nil
 }
 func (m *extTransactionService) CreateTransaction(ctx context.Context, input domain.CreateTransactionInput) (domain.Transaction, error) {
 	if m.failOnNo > 0 && len(m.created)+1 == m.failOnNo {

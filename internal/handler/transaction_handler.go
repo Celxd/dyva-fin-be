@@ -99,12 +99,17 @@ func (h *TransactionHandler) GetTransactionDetail(c *gin.Context) {
 }
 
 func (h *TransactionHandler) GetTransactionByProject(c *gin.Context) {
+	pag, ok := ParsePagination(c)
+	if !ok {
+		return
+	}
+
 	projectID, ok := parseInt32Param(c, "id", "project")
 	if !ok {
 		return
 	}
 
-	transactionList, err := h.transactionService.GetTransactionByProject(c.Request.Context(), projectID)
+	transactionList, total, err := h.transactionService.GetTransactionByProject(c.Request.Context(), projectID, pag.Limit, pag.Offset)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			apierror.NotFound(c, "This project doesn't have any transactions yet.")
@@ -118,7 +123,12 @@ func (h *TransactionHandler) GetTransactionByProject(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, transactionList)
+	c.JSON(http.StatusOK, PaginatedResponse[domain.Transaction]{
+		Items: transactionList,
+		Page:  pag.Page,
+		Limit: pag.Limit,
+		Total: total,
+	})
 }
 
 func (h *TransactionHandler) CreateTransaction(c *gin.Context) {

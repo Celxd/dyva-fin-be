@@ -78,6 +78,8 @@ func TestTransactionRepositoryGetByIDErrors(t *testing.T) {
 
 func TestTransactionRepositoryGetByProject(t *testing.T) {
 	projectID := int32(17)
+	limit, offset := 2, 5
+	total := int64(8)
 	firstID, secondID := uuid.New(), uuid.New()
 	vendorID, createdBy := uuid.New(), uuid.New()
 	categoryID, terminID := int32(7), int32(11)
@@ -86,8 +88,16 @@ func TestTransactionRepositoryGetByProject(t *testing.T) {
 	now := date.Add(time.Hour)
 
 	t.Run("maps rows and nullable fields", func(t *testing.T) {
-		db := newRepositoryTestDB(t, func(_ string, args []driver.NamedValue) (driver.Rows, error) {
-			if len(args) != 1 || args[0].Value != int64(projectID) {
+		db := newRepositoryTestDB(t, func(query string, args []driver.NamedValue) (driver.Rows, error) {
+			if strings.Contains(query, "SELECT COUNT(*)") {
+				if len(args) != 1 || args[0].Value != int64(projectID) {
+					t.Fatalf("unexpected count query arguments: %+v", args)
+				}
+				return repositoryTestResult([]string{"count"}, []driver.Value{total}), nil
+			}
+			if len(args) != 3 || args[0].Value != int64(projectID) ||
+				args[1].Value != int64(offset) || args[2].Value != int64(limit) ||
+				!strings.Contains(query, "ORDER BY transaction_date DESC") {
 				t.Fatalf("unexpected query arguments: %+v", args)
 			}
 			secondValues := transactionValues(secondID, projectID, &categoryID, vendorIDPtr, &terminID, createdBy, date, now, now, "note", stringPointer("ref-2"))
@@ -99,9 +109,12 @@ func TestTransactionRepositoryGetByProject(t *testing.T) {
 			), nil
 		})
 
-		transactions, err := NewTransactionRepository(db).GetByProject(context.Background(), projectID)
+		transactions, actualTotal, err := NewTransactionRepository(db).GetByProject(context.Background(), projectID, limit, offset)
 		if err != nil {
 			t.Fatalf("GetByProject returned an error: %v", err)
+		}
+		if actualTotal != int(total) {
+			t.Fatalf("expected total %d, got %d", total, actualTotal)
 		}
 		if len(transactions) != 2 || transactions[0].TransactionID != firstID || transactions[1].TransactionID != secondID {
 			t.Fatalf("unexpected transactions: %+v", transactions)
@@ -122,24 +135,41 @@ func TestTransactionRepositoryGetByProject(t *testing.T) {
 	})
 
 	t.Run("returns empty list for no rows", func(t *testing.T) {
-		db := newRepositoryTestDB(t, func(string, []driver.NamedValue) (driver.Rows, error) {
+		db := newRepositoryTestDB(t, func(query string, _ []driver.NamedValue) (driver.Rows, error) {
+			if strings.Contains(query, "SELECT COUNT(*)") {
+				return repositoryTestResult([]string{"count"}, []driver.Value{int64(0)}), nil
+			}
 			return repositoryTestResult(transactionColumns), nil
 		})
-		transactions, err := NewTransactionRepository(db).GetByProject(context.Background(), projectID)
+		transactions, actualTotal, err := NewTransactionRepository(db).GetByProject(context.Background(), projectID, limit, offset)
 		if err != nil {
 			t.Fatalf("GetByProject returned an error: %v", err)
 		}
-		if transactions == nil || len(transactions) != 0 {
+		if transactions == nil || len(transactions) != 0 || actualTotal != 0 {
 			t.Fatalf("expected an empty non-nil list, got %#v", transactions)
 		}
 	})
 
-	t.Run("wraps database errors", func(t *testing.T) {
+	t.Run("wraps count query errors", func(t *testing.T) {
 		dbErr := errors.New("database unavailable")
 		db := newRepositoryTestDB(t, func(string, []driver.NamedValue) (driver.Rows, error) {
 			return nil, dbErr
 		})
-		_, err := NewTransactionRepository(db).GetByProject(context.Background(), projectID)
+		_, _, err := NewTransactionRepository(db).GetByProject(context.Background(), projectID, limit, offset)
+		if !errors.Is(err, dbErr) || !strings.Contains(err.Error(), "count transactions by project") {
+			t.Fatalf("expected wrapped count error, got %v", err)
+		}
+	})
+
+	t.Run("wraps list query errors", func(t *testing.T) {
+		dbErr := errors.New("database unavailable")
+		db := newRepositoryTestDB(t, func(query string, _ []driver.NamedValue) (driver.Rows, error) {
+			if strings.Contains(query, "SELECT COUNT(*)") {
+				return repositoryTestResult([]string{"count"}, []driver.Value{int64(0)}), nil
+			}
+			return nil, dbErr
+		})
+		_, _, err := NewTransactionRepository(db).GetByProject(context.Background(), projectID, limit, offset)
 		if !errors.Is(err, dbErr) || !strings.Contains(err.Error(), "get transaction by project") {
 			t.Fatalf("expected wrapped database error, got %v", err)
 		}

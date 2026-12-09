@@ -48,7 +48,7 @@ type UpdateTransactionInput struct {
 
 type TransactionRepo interface {
 	GetByID(ctx context.Context, id uuid.UUID) (Transaction, error)
-	GetByProject(ctx context.Context, projectID int32) ([]Transaction, error)
+	GetByProject(ctx context.Context, projectID int32, limit, offset int) ([]Transaction, int, error)
 	Create(ctx context.Context, input CreateTransactionInput) (Transaction, error)
 	Update(ctx context.Context, id uuid.UUID, input UpdateTransactionInput) (Transaction, error)
 	Delete(ctx context.Context, id uuid.UUID) error
@@ -56,7 +56,7 @@ type TransactionRepo interface {
 
 type TransactionService interface {
 	GetTransactionDetail(ctx context.Context, id uuid.UUID) (Transaction, error)
-	GetTransactionByProject(ctx context.Context, projectID int32) ([]Transaction, error)
+	GetTransactionByProject(ctx context.Context, projectID int32, limit, offset int) ([]Transaction, int, error)
 	CreateTransaction(ctx context.Context, input CreateTransactionInput) (Transaction, error)
 	UpdateTransaction(ctx context.Context, id uuid.UUID, input UpdateTransactionInput) (Transaction, error)
 	DeleteTransaction(ctx context.Context, id uuid.UUID) error
