@@ -1,3 +1,7 @@
 api.dyvafintrack.my.id {
 	reverse_proxy app:8080
 }
+
+dyvafintrack.my.id {
+    reverse_proxy fintra:3000
+}
